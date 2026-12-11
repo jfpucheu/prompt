@@ -1,10 +1,12 @@
 """
 Prompt-Live — Prompteur musical pour groupes live.
-Affiche paroles et accords depuis des fichiers PDF/DOCX numérotés.
+Affiche paroles et accords depuis des fichiers .prompt numérotés.
 Écran externe si branché, sinon plein écran sur l'écran principal.
 """
+import os
 import sys
 import subprocess
+import traceback
 
 _DEFAULT_FONT = "Menlo" if sys.platform == "darwin" else "Courier New"
 
@@ -20,7 +22,14 @@ def _prevent_sleep():
             ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
         )
         return None
-    return subprocess.Popen(["caffeinate", "-d"])
+    if sys.platform != "darwin":
+        return None
+    try:
+        # -w : caffeinate s'arrête avec l'application, même après un plantage
+        # (sinon le Mac ne se mettait plus jamais en veille).
+        return subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(os.getpid())])
+    except OSError:
+        return None
 
 
 def _allow_sleep(handle):
@@ -30,6 +39,19 @@ def _allow_sleep(handle):
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)  # ES_CONTINUOUS seul = reset
     elif handle is not None:
         handle.terminate()
+
+
+def _install_excepthook():
+    """Journalise les exceptions au lieu de quitter.
+
+    Sans excepthook personnalisé, PyQt6 termine l'application (qFatal) sur toute
+    exception non rattrapée dans un slot : un bug mineur couperait le prompteur
+    en plein concert.
+    """
+    def hook(exc_type, exc, tb):
+        sys.stderr.write("[Prompt-Live] Erreur inattendue :\n")
+        traceback.print_exception(exc_type, exc, tb)
+    sys.excepthook = hook
 
 
 # ─── Internationalisation ─────────────────────────────────────────────────────
@@ -71,7 +93,13 @@ _TR = {
         "autoscroll":     "Défilement auto",
         "tab_main":       "Accueil",
         "tab_params":     "Paramètres",
-        "prompter_hint":  "← préc   ↑↓ défilement   → suiv   S auto-scroll",
+        "prompter_hint":  "← préc   ↑↓ défilement   → suiv   S auto-scroll   A accords   Ctrl ± zoom   Échap quitter",
+        "copy":           "Copier",
+        "copied":         "Copié ✓",
+        "web_hint":       "Ouvrez cette adresse sur l'iPad (même réseau Wi-Fi).",
+        "settings_display": "AFFICHAGE",
+        "settings_pedal":   "PÉDALE BLUETOOTH",
+        "settings_clock":   "HORLOGE",
     },
     "en": {
         "ctrl_title":     "Prompt-Live — Control",
@@ -107,7 +135,13 @@ _TR = {
         "autoscroll":     "Auto-scroll",
         "tab_main":       "Main",
         "tab_params":     "Settings",
-        "prompter_hint":  "← prev   ↑↓ scroll   → next   S auto-scroll",
+        "prompter_hint":  "← prev   ↑↓ scroll   → next   S auto-scroll   A chords   Ctrl ± zoom   Esc quit",
+        "copy":           "Copy",
+        "copied":         "Copied ✓",
+        "web_hint":       "Open this address on the iPad (same Wi-Fi network).",
+        "settings_display": "DISPLAY",
+        "settings_pedal":   "BLUETOOTH PEDAL",
+        "settings_clock":   "CLOCK",
     },
 }
 
@@ -119,6 +153,7 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QListWidget, QLabel, QFileDialog, QFrame, QTextBrowser,
     QComboBox, QSlider, QCheckBox, QSpinBox, QTabWidget,
+    QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox,
 )
 from PyQt6.QtCore import Qt, QSettings, QFileSystemWatcher, QTimer, QPropertyAnimation, QEasingCurve, QPoint, QObject, QEvent
 from PyQt6.QtGui import QKeySequence, QShortcut, QWheelEvent, QMouseEvent, QFont, QFontMetrics
@@ -136,6 +171,31 @@ def _load_bundled_fonts():
                 _QFontDatabase.addApplicationFont(_os.path.join(fonts_dir, f))
 
 from parsers import load_songs, Song
+import theme
+
+
+def _settings() -> QSettings:
+    return QSettings("Prompt-Live", "Prompt-Live")
+
+
+def _setting_int(settings: QSettings, key: str, default: int, lo: int, hi: int) -> int:
+    """Lit un entier borné : une préférence corrompue ne doit pas empêcher le démarrage."""
+    try:
+        return max(lo, min(hi, int(settings.value(key, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _is_text_input(widget) -> bool:
+    """True si le widget attend une saisie clavier (éditeur, champ, spinbox…)."""
+    if isinstance(widget, (QLineEdit, QAbstractSpinBox)):
+        return True
+    if isinstance(widget, (QTextEdit, QPlainTextEdit)):
+        return not widget.isReadOnly()
+    if isinstance(widget, QComboBox):
+        return widget.isEditable()
+    return False
+
 
 _SPEED_PX = {1: 60, 2: 100, 3: 160, 4: 240, 5: 340}
 _ANIM_MS  = 380
@@ -191,6 +251,11 @@ class _PedalFilter(QObject):
         is_down = key in _PEDAL_DOWN_KEYS
         is_up   = key in _PEDAL_UP_KEYS
         if not (is_down or is_up):
+            return False
+
+        # Ne pas voler Espace / flèches à l'éditeur ou à un champ de saisie
+        # quand on corrige une chanson pendant que le prompteur tourne.
+        if _is_text_input(QApplication.focusWidget()):
             return False
 
         prompters = self._get_prompters()
@@ -390,8 +455,9 @@ class PrompterWindow(QMainWindow):
 
     def __init__(self, songs: list[Song], start_index: int = 0, on_navigate=None, on_scroll=None, on_display=None,
                  font_family: str = "'Courier New',Courier,monospace", scroll_speed: int = 3,
-                 on_autoscroll=None):
+                 on_autoscroll=None, on_closed=None):
         super().__init__()
+        self._on_closed = on_closed  # callable(window) — Échap, Cmd+W ou arrêt
         self.songs = songs
         self.current_index = start_index
         self._zoom = 1.0
@@ -428,25 +494,28 @@ class PrompterWindow(QMainWindow):
         layout.setSpacing(6)
 
         # En-tête : horloge + titre + compteur
-        settings_r = QSettings("Prompt-Live", "Prompt-Live")
+        settings_r = _settings()
         self._clock_enabled: bool = bool(settings_r.value("clock_enabled", False, type=bool))
-        self._clock_size: int = int(settings_r.value("clock_size", 20))
+        self._clock_size: int = _setting_int(settings_r, "clock_size", 20, 8, 120)
 
         header = QHBoxLayout()
+        header.setSpacing(16)
 
         self.title_label = QLabel()
+        # Texte brut : un titre de chanson ne doit jamais être interprété comme du HTML Qt.
+        self.title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.title_label.setStyleSheet(
-            "color: #666666; font-size: 15px; font-weight: bold;"
+            "color: #8a8a8a; font-size: 16px; font-weight: bold; letter-spacing: 1px;"
         )
         header.addWidget(self.title_label, 1)
 
-        self.auto_label = QLabel("▶▶")
-        self.auto_label.setStyleSheet("color: #00cc66; font-size: 13px;")
+        self.auto_label = QLabel("▶▶ AUTO")
+        self.auto_label.setStyleSheet("color: #34d399; font-size: 13px; font-weight: bold;")
         self.auto_label.setVisible(False)
         header.addWidget(self.auto_label)
 
         self.counter_label = QLabel()
-        self.counter_label.setStyleSheet("color: #444444; font-size: 13px;")
+        self.counter_label.setStyleSheet("color: #6e6e6e; font-size: 14px;")
         header.addWidget(self.counter_label)
 
         self.clock_label = QLabel()
@@ -465,7 +534,7 @@ class PrompterWindow(QMainWindow):
         # Séparateur
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet("color: #222222;")
+        sep.setStyleSheet("color: #262626;")
         layout.addWidget(sep)
 
         # Zone de texte principale
@@ -480,7 +549,7 @@ class PrompterWindow(QMainWindow):
 
         # Pied de page
         hint = QLabel(_t("prompter_hint"))
-        hint.setStyleSheet("color: #2a2a2a; font-size: 10px;")
+        hint.setStyleSheet("color: #4a4a4a; font-size: 11px;")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(hint)
 
@@ -558,7 +627,16 @@ class PrompterWindow(QMainWindow):
     # ── Cycle de vie ──────────────────────────────────────────────────────────
 
     def closeEvent(self, event):
+        self.view.stop_auto_scroll()
+        self._clock_timer.stop()
+        self._reload_timer.stop()
+        self._resize_timer.stop()
+        for p in self._watcher.files():
+            self._watcher.removePath(p)
         super().closeEvent(event)
+        if self._on_closed:
+            callback, self._on_closed = self._on_closed, None
+            callback(self)
 
     # ── Zoom ──────────────────────────────────────────────────────────────────
 
@@ -571,6 +649,8 @@ class PrompterWindow(QMainWindow):
         self._display(self.current_index)
 
     def _toggle_chords(self):
+        if not 0 <= self.current_index < len(self.songs):
+            return
         song = self.songs[self.current_index]
         current = song.show_chords if self._show_chords is None else self._show_chords
         self._show_chords = not current
@@ -598,7 +678,8 @@ class PrompterWindow(QMainWindow):
         """Surveille le fichier courant (gère le cas éditeur qui recrée le fichier)."""
         for p in self._watcher.files():
             self._watcher.removePath(p)
-        self._watcher.addPath(path)
+        if path and _os.path.exists(path):
+            self._watcher.addPath(path)
 
     def _on_file_changed(self, path: str):
         # Certains éditeurs (VSCode…) sauvegardent en recréant le fichier :
@@ -608,10 +689,14 @@ class PrompterWindow(QMainWindow):
 
     def _reload_current(self):
         from parsers import parse_prompt
+        if not 0 <= self.current_index < len(self.songs):
+            return
         song = self.songs[self.current_index]
         try:
             self.songs[self.current_index] = parse_prompt(song.file_path)
-        except Exception:
+        except Exception as e:
+            # Fichier en cours d'écriture ou invalide : on garde l'affichage actuel.
+            print(f"[Prompt-Live] Rechargement impossible : {e}", file=sys.stderr)
             return
         pos = self.view.verticalScrollBar().value()
         self._display(self.current_index)
@@ -668,6 +753,7 @@ class ScreenFlash(QMainWindow):
             Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setStyleSheet("background-color: #000000;")
 
         root = QWidget()
@@ -695,177 +781,176 @@ class ControlWindow(QMainWindow):
         self.songs: list[Song] = []
         self._prompters: list[PrompterWindow] = []
         self._screen_btns: list[QPushButton] = []
-        self._editor: EditorWindow | None = None
+        self._flashes: list = []
+        self._editor: "EditorWindow | None" = None
         self._caffeinate = _prevent_sleep()
 
         self._web_scroll_timer = QTimer()
         self._web_scroll_timer.setInterval(16)   # 60 fps, répétitif
         self._web_scroll_source: "PrompterWindow | None" = None
+        self._web_last_block = -1
         self._web_scroll_timer.timeout.connect(self._flush_web_scroll)
 
-        settings = QSettings("Prompt-Live", "Prompt-Live")
-        self._last_dir: str = settings.value("last_dir", "")
-        self._font_family: str = settings.value("font_family", _DEFAULT_FONT)
-        self._scroll_speed: int = int(settings.value("scroll_speed", 3))
+        settings = _settings()
+        self._last_dir: str = str(settings.value("last_dir", "") or "")
+        self._font_family: str = str(settings.value("font_family", _DEFAULT_FONT) or _DEFAULT_FONT)
+        self._scroll_speed: int = _setting_int(settings, "scroll_speed", 3, 1, 5)
         self._clock_enabled: bool = bool(settings.value("clock_enabled", False, type=bool))
-        self._clock_size: int = int(settings.value("clock_size", 20))
+        self._clock_size: int = _setting_int(settings, "clock_size", 20, 8, 120)
         self._autoscroll_speed: int = 3
 
         global _LANG
-        _LANG = settings.value("lang", "fr")
+        _LANG = "en" if settings.value("lang", "fr") == "en" else "fr"
 
         pedal_enabled = bool(settings.value("pedal_enabled", True, type=bool))
-        pedal_speed   = int(settings.value("pedal_speed", 3))
+        pedal_speed   = _setting_int(settings, "pedal_speed", 3, 1, 5)
 
         self.setWindowTitle(_t("ctrl_title"))
-        self.setMinimumSize(460, 520)
+        self.setMinimumSize(500, 600)
+        self.setStyleSheet(theme.STYLESHEET)
 
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(12)
 
-        # Titre + sélecteur de langue (toujours visible)
+        # Titre + sélecteur de langue (toujours visibles)
         title_row = QHBoxLayout()
         self._lbl_title = QLabel(_t("app_title"))
-        self._lbl_title.setStyleSheet("font-size: 17px; font-weight: bold;")
-        self._lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_title.setProperty("role", "heading")
         title_row.addWidget(self._lbl_title, 1)
         self._lang_btn = QPushButton()
-        self._lang_btn.setFixedWidth(52)
-        self._lang_btn.setFixedHeight(24)
-        self._lang_btn.setStyleSheet(
-            "font-size: 11px; font-weight: bold; border-radius: 4px; border: 1px solid #aaa;"
-        )
+        self._lang_btn.setFixedWidth(64)
         self._lang_btn.clicked.connect(self._toggle_lang)
         self._update_lang_btn()
         title_row.addWidget(self._lang_btn)
         layout.addLayout(title_row)
 
-        # ── Onglets ───────────────────────────────────────────────────────────
         self._tab_widget = QTabWidget()
+        self._tab_widget.setDocumentMode(True)
         layout.addWidget(self._tab_widget, 1)
 
-        # ─────────────────────────────────────────────────────────────────────
-        # Onglet Accueil
-        # ─────────────────────────────────────────────────────────────────────
+        # ── Onglet Accueil ────────────────────────────────────────────────────
         tab_main = QWidget()
         lay_m = QVBoxLayout(tab_main)
-        lay_m.setContentsMargins(8, 10, 8, 8)
-        lay_m.setSpacing(8)
+        lay_m.setContentsMargins(4, 14, 4, 4)
+        lay_m.setSpacing(10)
 
         dir_row = QHBoxLayout()
         self.dir_label = QLabel(self._last_dir or _t("no_dir"))
-        self.dir_label.setStyleSheet("color: #555; font-size: 11px;")
+        self.dir_label.setProperty("role", "muted")
+        self.dir_label.setTextFormat(Qt.TextFormat.PlainText)
         self.dir_label.setWordWrap(True)
         dir_row.addWidget(self.dir_label, 1)
         self._btn_dir = QPushButton(_t("browse"))
-        self._btn_dir.setFixedWidth(80)
         self._btn_dir.clicked.connect(self._choose_dir)
         dir_row.addWidget(self._btn_dir)
-        lay_m.addLayout(dir_row)
-
-        reload_row = QHBoxLayout()
         self._btn_reload = QPushButton(_t("reload"))
         self._btn_reload.clicked.connect(self._reload)
-        reload_row.addWidget(self._btn_reload)
+        dir_row.addWidget(self._btn_reload)
         self._btn_edit = QPushButton(_t("edit_songs"))
         self._btn_edit.clicked.connect(self._open_editor)
-        reload_row.addWidget(self._btn_edit)
-        lay_m.addLayout(reload_row)
+        dir_row.addWidget(self._btn_edit)
+        lay_m.addLayout(dir_row)
 
         self._lbl_songs = QLabel(_t("songs_label"))
-        self._lbl_songs.setStyleSheet("font-size: 11px; color: #666;")
+        self._lbl_songs.setProperty("role", "muted")
         lay_m.addWidget(self._lbl_songs)
 
         self.song_list = QListWidget()
-        self.song_list.setStyleSheet("font-size: 13px;")
         self.song_list.itemDoubleClicked.connect(self._double_click)
         lay_m.addWidget(self.song_list, 1)
 
-        sep_scr = QFrame(); sep_scr.setFrameShape(QFrame.Shape.HLine)
-        lay_m.addWidget(sep_scr)
-
         screen_header = QHBoxLayout()
         self._lbl_screens = QLabel(_t("screens_label"))
+        self._lbl_screens.setProperty("role", "section")
         screen_header.addWidget(self._lbl_screens)
+        screen_header.addStretch()
         self._btn_refresh = QPushButton("↺")
-        self._btn_refresh.setFixedWidth(30)
-        self._btn_refresh.setFixedHeight(22)
+        self._btn_refresh.setFixedWidth(36)
         self._btn_refresh.setToolTip(_t("refresh_tip"))
         self._btn_refresh.clicked.connect(self._build_screen_buttons)
         screen_header.addWidget(self._btn_refresh)
-        screen_header.addStretch()
         lay_m.addLayout(screen_header)
 
         self.screens_row = QHBoxLayout()
-        self.screens_row.setSpacing(6)
+        self.screens_row.setSpacing(8)
         lay_m.addLayout(self.screens_row)
 
-        sep_web = QFrame(); sep_web.setFrameShape(QFrame.Shape.HLine)
-        lay_m.addWidget(sep_web)
-
-        web_row = QHBoxLayout()
         self._lbl_web = QLabel(_t("web_label"))
-        self._lbl_web.setStyleSheet("font-size: 11px;")
-        web_row.addWidget(self._lbl_web)
+        self._lbl_web.setProperty("role", "section")
+        lay_m.addWidget(self._lbl_web)
+        web_row = QHBoxLayout()
         self._url_label = QLabel(_t("web_starting"))
-        self._url_label.setStyleSheet(
-            "color: #1a6ee0; font-size: 12px; font-family: 'Menlo', monospace;"
-        )
+        self._url_label.setProperty("role", "url")
+        self._url_label.setTextFormat(Qt.TextFormat.PlainText)
         self._url_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._url_label.setCursor(Qt.CursorShape.IBeamCursor)
         web_row.addWidget(self._url_label, 1)
+        self._btn_copy = QPushButton(_t("copy"))
+        self._btn_copy.setEnabled(False)
+        self._btn_copy.clicked.connect(self._copy_url)
+        web_row.addWidget(self._btn_copy)
         lay_m.addLayout(web_row)
-
-        sep_btn = QFrame(); sep_btn.setFrameShape(QFrame.Shape.HLine)
-        lay_m.addWidget(sep_btn)
+        self._lbl_web_hint = QLabel(_t("web_hint"))
+        self._lbl_web_hint.setProperty("role", "muted")
+        lay_m.addWidget(self._lbl_web_hint)
 
         self.btn_launch = QPushButton(_t("launch"))
+        self.btn_launch.setProperty("variant", "primary")
         self.btn_launch.setEnabled(False)
-        self.btn_launch.setFixedHeight(44)
-        self.btn_launch.setStyleSheet("""
-            QPushButton {
-                font-size: 14px; border-radius: 6px; border: none;
-                background-color: #cccccc; color: #888888;
-            }
-            QPushButton:enabled { background-color: #1a1a2e; color: #ffffff; }
-            QPushButton:enabled:hover { background-color: #2a2a5e; }
-        """)
+        self.btn_launch.setMinimumHeight(46)
         self.btn_launch.clicked.connect(lambda: self._launch(0))
 
         self.btn_stop = QPushButton(_t("stop"))
+        self.btn_stop.setProperty("variant", "danger")
         self.btn_stop.setEnabled(False)
-        self.btn_stop.setFixedHeight(44)
-        self.btn_stop.setStyleSheet("""
-            QPushButton {
-                font-size: 14px; border-radius: 6px; border: none;
-                background-color: #cccccc; color: #888888;
-            }
-            QPushButton:enabled { background-color: #5a0000; color: #ffffff; }
-            QPushButton:enabled:hover { background-color: #8a0000; }
-        """)
+        self.btn_stop.setMinimumHeight(46)
         self.btn_stop.clicked.connect(self._stop)
 
         btn_row = QHBoxLayout()
-        btn_row.addWidget(self.btn_launch)
-        btn_row.addWidget(self.btn_stop)
+        btn_row.setSpacing(10)
+        btn_row.addWidget(self.btn_launch, 2)
+        btn_row.addWidget(self.btn_stop, 1)
+        lay_m.addSpacing(4)
         lay_m.addLayout(btn_row)
 
         self._tab_widget.addTab(tab_main, _t("tab_main"))
         self._build_screen_buttons()
 
-        # ─────────────────────────────────────────────────────────────────────
-        # Onglet Paramètres
-        # ─────────────────────────────────────────────────────────────────────
+        # ── Onglet Paramètres ─────────────────────────────────────────────────
         tab_params = QWidget()
         lay_p = QVBoxLayout(tab_params)
-        lay_p.setContentsMargins(8, 10, 8, 8)
-        lay_p.setSpacing(8)
+        lay_p.setContentsMargins(4, 14, 4, 4)
+        lay_p.setSpacing(12)
+
+        def slider_row(label: QLabel, value: int, on_change) -> "tuple":
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            label.setMinimumWidth(110)
+            row.addWidget(label)
+            slow = QLabel(_t("slow")); slow.setProperty("role", "muted")
+            fast = QLabel(_t("fast")); fast.setProperty("role", "muted")
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(1, 5)
+            slider.setPageStep(1)
+            slider.setValue(value)
+            slider.valueChanged.connect(on_change)
+            row.addWidget(slow)
+            row.addWidget(slider, 1)
+            row.addWidget(fast)
+            lay_p.addLayout(row)
+            return slider, slow, fast
+
+        self._lbl_sec_display = QLabel(_t("settings_display"))
+        self._lbl_sec_display.setProperty("role", "section")
+        lay_p.addWidget(self._lbl_sec_display)
 
         font_row = QHBoxLayout()
+        font_row.setSpacing(10)
         self._lbl_font = QLabel(_t("font_label"))
+        self._lbl_font.setMinimumWidth(110)
         font_row.addWidget(self._lbl_font)
         self._font_combo = QComboBox()
         for name in ["Courier New", "Menlo", "Monaco", "Andale Mono", "PT Mono"]:
@@ -877,88 +962,53 @@ class ControlWindow(QMainWindow):
         font_row.addWidget(self._font_combo, 1)
         lay_p.addLayout(font_row)
 
-        speed_row = QHBoxLayout()
         self._lbl_scroll = QLabel(_t("scroll_label"))
-        speed_row.addWidget(self._lbl_scroll)
-        self._speed_slider = QSlider(Qt.Orientation.Horizontal)
-        self._speed_slider.setRange(1, 5)
-        self._speed_slider.setValue(self._scroll_speed)
-        self._speed_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self._speed_slider.setTickInterval(1)
-        self._speed_slider.valueChanged.connect(self._on_speed_changed)
-        speed_row.addWidget(self._speed_slider, 1)
-        self._lbl_slow = QLabel(_t("slow")); self._lbl_slow.setStyleSheet("font-size:10px;color:#888;")
-        self._lbl_fast = QLabel(_t("fast")); self._lbl_fast.setStyleSheet("font-size:10px;color:#888;")
-        speed_row.insertWidget(1, self._lbl_slow)
-        speed_row.addWidget(self._lbl_fast)
-        lay_p.addLayout(speed_row)
+        self._speed_slider, self._lbl_slow, self._lbl_fast = slider_row(
+            self._lbl_scroll, self._scroll_speed, self._on_speed_changed)
 
-        as_row = QHBoxLayout()
         self._autoscroll_cb = QCheckBox(_t("autoscroll"))
         self._autoscroll_cb.toggled.connect(self._on_autoscroll_toggled)
-        as_row.addWidget(self._autoscroll_cb)
-        as_row.addSpacing(12)
-        self._lbl_as_slow = QLabel(_t("slow")); self._lbl_as_slow.setStyleSheet("font-size:10px;color:#888;")
-        as_row.addWidget(self._lbl_as_slow)
-        self._as_speed_slider = QSlider(Qt.Orientation.Horizontal)
-        self._as_speed_slider.setRange(1, 5)
-        self._as_speed_slider.setValue(self._autoscroll_speed)
-        self._as_speed_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self._as_speed_slider.setTickInterval(1)
-        self._as_speed_slider.valueChanged.connect(self._on_autoscroll_speed_changed)
-        as_row.addWidget(self._as_speed_slider, 1)
-        self._lbl_as_fast = QLabel(_t("fast")); self._lbl_as_fast.setStyleSheet("font-size:10px;color:#888;")
-        as_row.addWidget(self._lbl_as_fast)
-        lay_p.addLayout(as_row)
+        self._as_speed_slider, self._lbl_as_slow, self._lbl_as_fast = slider_row(
+            self._autoscroll_cb, self._autoscroll_speed, self._on_autoscroll_speed_changed)
 
-        sep_ped = QFrame(); sep_ped.setFrameShape(QFrame.Shape.HLine)
-        lay_p.addWidget(sep_ped)
+        self._lbl_sec_pedal = QLabel(_t("settings_pedal"))
+        self._lbl_sec_pedal.setProperty("role", "section")
+        lay_p.addSpacing(6)
+        lay_p.addWidget(self._lbl_sec_pedal)
 
-        pedal_row = QHBoxLayout()
         self._pedal_cb = QCheckBox(_t("pedal"))
         self._pedal_cb.setChecked(pedal_enabled)
         self._pedal_cb.toggled.connect(self._on_pedal_toggled)
-        pedal_row.addWidget(self._pedal_cb)
-        pedal_row.addSpacing(12)
-        self._lbl_pedal_speed = QLabel(_t("speed_label"))
-        pedal_row.addWidget(self._lbl_pedal_speed)
-        self._pedal_speed_slider = QSlider(Qt.Orientation.Horizontal)
-        self._pedal_speed_slider.setRange(1, 5)
-        self._pedal_speed_slider.setValue(pedal_speed)
-        self._pedal_speed_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self._pedal_speed_slider.setTickInterval(1)
-        self._pedal_speed_slider.valueChanged.connect(self._on_pedal_speed_changed)
-        pedal_row.addWidget(self._pedal_speed_slider, 1)
-        self._lbl_pedal_slow = QLabel(_t("slow")); self._lbl_pedal_slow.setStyleSheet("font-size:10px;color:#888;")
-        self._lbl_pedal_fast = QLabel(_t("fast")); self._lbl_pedal_fast.setStyleSheet("font-size:10px;color:#888;")
-        pedal_row.insertWidget(pedal_row.count() - 1, self._lbl_pedal_slow)
-        pedal_row.addWidget(self._lbl_pedal_fast)
-        lay_p.addLayout(pedal_row)
+        self._pedal_speed_slider, self._lbl_pedal_slow, self._lbl_pedal_fast = slider_row(
+            self._pedal_cb, pedal_speed, self._on_pedal_speed_changed)
 
         self._pedal_hint_label = QLabel(_t("pedal_hint"))
-        self._pedal_hint_label.setStyleSheet("font-size: 10px; color: #888;")
+        self._pedal_hint_label.setProperty("role", "muted")
         lay_p.addWidget(self._pedal_hint_label)
 
         self._pedal_debug_label = QLabel(_t("key_received") + "—")
-        self._pedal_debug_label.setStyleSheet("font-size: 10px; color: #f90;")
+        self._pedal_debug_label.setStyleSheet("font-size: 12px; color: #fbbf24;")
         lay_p.addWidget(self._pedal_debug_label)
 
-        sep_clk = QFrame(); sep_clk.setFrameShape(QFrame.Shape.HLine)
-        lay_p.addWidget(sep_clk)
+        self._lbl_sec_clock = QLabel(_t("settings_clock"))
+        self._lbl_sec_clock.setProperty("role", "section")
+        lay_p.addSpacing(6)
+        lay_p.addWidget(self._lbl_sec_clock)
 
         clock_row = QHBoxLayout()
+        clock_row.setSpacing(10)
         self._clock_cb = QCheckBox(_t("clock"))
+        self._clock_cb.setMinimumWidth(110)
         self._clock_cb.setChecked(self._clock_enabled)
         self._clock_cb.toggled.connect(self._on_clock_toggled)
         clock_row.addWidget(self._clock_cb)
-        clock_row.addSpacing(12)
         self._lbl_clock_size = QLabel(_t("size_label"))
         clock_row.addWidget(self._lbl_clock_size)
         self._clock_spin = QSpinBox()
         self._clock_spin.setRange(8, 120)
         self._clock_spin.setValue(self._clock_size)
         self._clock_spin.setSuffix(" px")
-        self._clock_spin.setFixedWidth(72)
+        self._clock_spin.setFixedWidth(90)
         self._clock_spin.valueChanged.connect(self._on_clock_size)
         clock_row.addWidget(self._clock_spin)
         clock_row.addStretch()
@@ -975,12 +1025,15 @@ class ControlWindow(QMainWindow):
         QApplication.instance().installEventFilter(self._pedal_filter)
 
         self._web_server = PromptWebServer()
+        self._web_url = ""
         try:
             url = self._web_server.start()
             mdns = self._web_server.mdns_url()
+            self._web_url = mdns or url
             self._url_label.setText(f"{mdns}\n{url}" if mdns else url)
+            self._btn_copy.setEnabled(True)
         except OSError as e:
-            self._url_label.setText(_t("port_error") + e.strerror)
+            self._url_label.setText(_t("port_error") + (e.strerror or str(e)))
 
         self._cmd_timer = QTimer()
         self._cmd_timer.setInterval(80)
@@ -997,60 +1050,63 @@ class ControlWindow(QMainWindow):
     def _toggle_lang(self):
         global _LANG
         _LANG = "en" if _LANG == "fr" else "fr"
-        QSettings("Prompt-Live", "Prompt-Live").setValue("lang", _LANG)
+        _settings().setValue("lang", _LANG)
         self._retranslate_ui()
         self._build_screen_buttons()
 
     def _update_lang_btn(self):
-        other = "EN" if _LANG == "fr" else "FR"
-        self._lang_btn.setText(f"→ {other}")
+        self._lang_btn.setText("EN" if _LANG == "fr" else "FR")
+        self._lang_btn.setToolTip("Switch to English" if _LANG == "fr" else "Passer en français")
 
     def _retranslate_ui(self):
         self.setWindowTitle(_t("ctrl_title"))
         self._lbl_title.setText(_t("app_title"))
         if not self._last_dir:
             self.dir_label.setText(_t("no_dir"))
-        self._btn_dir.setText(_t("browse"))
-        self._btn_reload.setText(_t("reload"))
-        self._btn_edit.setText(_t("edit_songs"))
-        self._lbl_songs.setText(_t("songs_label"))
-        self._lbl_font.setText(_t("font_label"))
-        self._lbl_scroll.setText(_t("scroll_label"))
-        self._lbl_slow.setText(_t("slow"))
-        self._lbl_fast.setText(_t("fast"))
-        self._lbl_screens.setText(_t("screens_label"))
+        for widget, key in [
+            (self._btn_dir, "browse"), (self._btn_reload, "reload"), (self._btn_edit, "edit_songs"),
+            (self._lbl_songs, "songs_label"), (self._lbl_font, "font_label"),
+            (self._lbl_scroll, "scroll_label"), (self._lbl_screens, "screens_label"),
+            (self._lbl_web, "web_label"), (self._lbl_web_hint, "web_hint"), (self._btn_copy, "copy"),
+            (self.btn_launch, "launch"), (self.btn_stop, "stop"),
+            (self._pedal_cb, "pedal"), (self._pedal_hint_label, "pedal_hint"),
+            (self._clock_cb, "clock"), (self._lbl_clock_size, "size_label"),
+            (self._autoscroll_cb, "autoscroll"),
+            (self._lbl_sec_display, "settings_display"), (self._lbl_sec_pedal, "settings_pedal"),
+            (self._lbl_sec_clock, "settings_clock"),
+            (self._lbl_slow, "slow"), (self._lbl_fast, "fast"),
+            (self._lbl_as_slow, "slow"), (self._lbl_as_fast, "fast"),
+            (self._lbl_pedal_slow, "slow"), (self._lbl_pedal_fast, "fast"),
+        ]:
+            widget.setText(_t(key))
         self._btn_refresh.setToolTip(_t("refresh_tip"))
-        self._lbl_web.setText(_t("web_label"))
-        self.btn_launch.setText(_t("launch"))
-        self.btn_stop.setText(_t("stop"))
-        self._pedal_cb.setText(_t("pedal"))
-        self._lbl_pedal_speed.setText(_t("speed_label"))
-        self._lbl_pedal_slow.setText(_t("slow"))
-        self._lbl_pedal_fast.setText(_t("fast"))
-        self._pedal_hint_label.setText(_t("pedal_hint"))
         self._pedal_debug_label.setText(_t("key_received") + "—")
-        self._clock_cb.setText(_t("clock"))
-        self._lbl_clock_size.setText(_t("size_label"))
-        self._autoscroll_cb.setText(_t("autoscroll"))
-        self._lbl_as_slow.setText(_t("slow"))
-        self._lbl_as_fast.setText(_t("fast"))
         self._tab_widget.setTabText(0, _t("tab_main"))
         self._tab_widget.setTabText(1, _t("tab_params"))
         self._update_lang_btn()
+
+    # ── Adresse iPad ──────────────────────────────────────────────────────────
+
+    def _copy_url(self):
+        if not self._web_url:
+            return
+        QApplication.clipboard().setText(self._web_url)
+        self._btn_copy.setText(_t("copied"))
+        QTimer.singleShot(1500, lambda: self._btn_copy.setText(_t("copy")))
 
     # ── Pédale ────────────────────────────────────────────────────────────────
 
     def _on_pedal_toggled(self, checked: bool):
         self._pedal_filter.enabled = checked
-        QSettings("Prompt-Live", "Prompt-Live").setValue("pedal_enabled", checked)
+        _settings().setValue("pedal_enabled", checked)
 
     def _on_pedal_speed_changed(self, value: int):
         self._pedal_filter._scroll_px = _SPEED_PX.get(value, 160)
-        QSettings("Prompt-Live", "Prompt-Live").setValue("pedal_speed", value)
+        _settings().setValue("pedal_speed", value)
 
     def _on_pedal_debug(self, key_name: str):
-        down = "✓" if key_name in {QKeySequence(k).toString() for k in _PEDAL_DOWN_KEYS} else ""
-        up   = "✓" if key_name in {QKeySequence(k).toString() for k in _PEDAL_UP_KEYS}   else ""
+        down = key_name in {QKeySequence(k).toString() for k in _PEDAL_DOWN_KEYS}
+        up   = key_name in {QKeySequence(k).toString() for k in _PEDAL_UP_KEYS}
         tag  = _t("pedal_down_tag") if down else (_t("pedal_up_tag") if up else "")
         self._pedal_debug_label.setText(_t("key_received") + f"{key_name}{tag}")
 
@@ -1058,22 +1114,23 @@ class ControlWindow(QMainWindow):
 
     def _on_clock_toggled(self, enabled: bool):
         self._clock_enabled = enabled
-        QSettings("Prompt-Live", "Prompt-Live").setValue("clock_enabled", enabled)
+        _settings().setValue("clock_enabled", enabled)
         for p in self._prompters:
             p.set_clock_enabled(enabled)
 
     def _on_clock_size(self, size: int):
         self._clock_size = size
-        QSettings("Prompt-Live", "Prompt-Live").setValue("clock_size", size)
+        _settings().setValue("clock_size", size)
         for p in self._prompters:
             p.set_clock_size(size)
 
     # ── Auto-scroll ───────────────────────────────────────────────────────────
 
     def _on_autoscroll_toggled(self, checked: bool):
-        for p in self._prompters:
-            p.set_auto_scroll_active(checked)
-        self._web_server.push_autoscroll(checked)
+        # Seul le premier prompteur défile ; les autres le suivent via _on_scroll
+        # (deux défilements indépendants se contrediraient à chaque image).
+        if self._prompters:
+            self._prompters[0].set_auto_scroll_active(checked)   # → _on_autoscroll_state
 
     def _on_autoscroll_speed_changed(self, value: int):
         self._autoscroll_speed = value
@@ -1081,59 +1138,67 @@ class ControlWindow(QMainWindow):
             p.set_auto_scroll_speed(value)
 
     def _on_autoscroll_state(self, active: bool):
-        """Callback quand le prompteur change l'état auto-scroll (touche S)."""
+        """Callback quand le prompteur change l'état auto-scroll (touche S, fin de page)."""
+        self._autoscroll_cb.blockSignals(True)
         self._autoscroll_cb.setChecked(active)
+        self._autoscroll_cb.blockSignals(False)
         self._web_server.push_autoscroll(active)
 
     # ── Commandes iPad ────────────────────────────────────────────────────────
 
     def _process_web_commands(self):
+        # Les commandes sont validées par le serveur ; on reste défensif car une
+        # exception ici, appelée par un QTimer, toucherait le prompteur en direct.
         for cmd in self._web_server.poll_commands():
-            c = cmd.get("cmd", "")
-            if not self._prompters:
-                continue
-            p = self._prompters[0]
-            if c == "next":
-                self._on_navigate(min(p.current_index + 1, len(self.songs) - 1))
-            elif c == "prev":
-                self._on_navigate(max(p.current_index - 1, 0))
-            elif c == "scroll":
-                px = _SPEED_PX.get(self._scroll_speed, 160)
-                p.view._smooth_scroll(px if cmd.get("d") == "down" else -px)
-            elif c == "scroll_block":
-                p.view.scroll_to_block(int(cmd.get("index", 0)))
-            elif c == "autoscroll":
-                active = p.view.toggle_auto_scroll()
-                self._autoscroll_cb.setChecked(active)
-                self._web_server.push_autoscroll(active)
-            elif c == "goto":
-                idx = int(cmd.get("index", 0))
-                if 0 <= idx < len(self.songs):
-                    self._on_navigate(idx)
+            try:
+                self._run_web_command(cmd)
+            except Exception:
+                traceback.print_exc()
 
-    # ── Police ────────────────────────────────────────────────────────────────
+    def _run_web_command(self, cmd: dict):
+        if not self._prompters:
+            return
+        p = self._prompters[0]
+        c = cmd.get("cmd")
+        if c == "next":
+            if p.current_index < len(self.songs) - 1:
+                self._on_navigate(p.current_index + 1)
+        elif c == "prev":
+            if p.current_index > 0:
+                self._on_navigate(p.current_index - 1)
+        elif c == "goto":
+            if 0 <= cmd["index"] < len(self.songs) and cmd["index"] != p.current_index:
+                self._on_navigate(cmd["index"])
+        elif c == "scroll":
+            px = _SPEED_PX.get(self._scroll_speed, 160)
+            p.view._smooth_scroll(px if cmd.get("d") == "down" else -px)
+        elif c == "scroll_block":
+            p.view.scroll_to_block(cmd["index"])
+        elif c == "autoscroll":
+            p.view.toggle_auto_scroll()   # notifie via _on_autoscroll_state
+
+    # ── Police et vitesse ─────────────────────────────────────────────────────
 
     def _on_speed_changed(self, value: int):
         self._scroll_speed = value
-        QSettings("Prompt-Live", "Prompt-Live").setValue("scroll_speed", value)
+        _settings().setValue("scroll_speed", value)
         for p in self._prompters:
             p.view._scroll_px = _SPEED_PX.get(value, 160)
 
     def _on_font_changed(self, name: str):
         self._font_family = name
-        QSettings("Prompt-Live", "Prompt-Live").setValue("font_family", name)
+        _settings().setValue("font_family", name)
         for p in self._prompters:
-            p._font_family = f"'{name}',monospace"
-            p._display(p.current_index)
+            p._font_family = self._css_font()
+            p._redisplay()
 
     def _css_font(self) -> str:
-        return f"'{self._font_family}','Courier New',Courier"
+        return f"'{self._font_family}','Courier New',Courier,monospace"
 
     # ── Gestion des écrans ────────────────────────────────────────────────────
 
     def _build_screen_buttons(self):
         """Reconstruit les boutons d'écrans selon les écrans détectés."""
-        # Nettoie les anciens boutons
         while self.screens_row.count():
             w = self.screens_row.takeAt(0).widget()
             if w:
@@ -1146,29 +1211,26 @@ class ControlWindow(QMainWindow):
         for i, screen in enumerate(screens):
             geo = screen.geometry()
             is_primary = screen == primary
-            label = f"{'★ ' if is_primary else ''}{_t('screen_n').format(i + 1)}\n{geo.width()}×{geo.height()}"
+            label = f"{'★ ' if is_primary else ''}{_t('screen_n').format(i + 1)}\n{geo.width()} × {geo.height()}"
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setChecked(len(screens) == 1 or not is_primary)
-            btn.setFixedHeight(48)
-            btn.setStyleSheet("""
-                QPushButton {
-                    font-size: 11px; border-radius: 5px;
-                    border: 1px solid #aaa; background: #f0f0f0;
-                }
-                QPushButton:checked {
-                    background: #1a1a2e; color: white; border-color: #1a1a2e;
-                }
-            """)
+            btn.setMinimumHeight(52)
             # Clic droit → flash d'identification sur cet écran
             flash_label = _t("screen_n").format(i + 1)
             btn.setToolTip(_t("screen_tip"))
             btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             btn.customContextMenuRequested.connect(
-                lambda _, s=screen, fl=flash_label: ScreenFlash(s, fl)
+                lambda _, s=screen, fl=flash_label: self._flash_screen(s, fl)
             )
             self.screens_row.addWidget(btn)
             self._screen_btns.append(btn)
+
+    def _flash_screen(self, screen, label: str):
+        # Garder une référence : sans elle, Python détruit la fenêtre aussitôt créée.
+        flash = ScreenFlash(screen, label)
+        self._flashes.append(flash)
+        flash.destroyed.connect(lambda *_: self._flashes.remove(flash) if flash in self._flashes else None)
 
     def _selected_screens(self) -> list:
         screens = QApplication.screens()
@@ -1197,7 +1259,7 @@ class ControlWindow(QMainWindow):
     def _set_dir(self, d: str):
         self._last_dir = d
         self.dir_label.setText(d)
-        QSettings("Prompt-Live", "Prompt-Live").setValue("last_dir", d)
+        _settings().setValue("last_dir", d)
         self._reload()
         if self._editor and self._editor.isVisible():
             self._editor.set_directory(d)
@@ -1226,37 +1288,47 @@ class ControlWindow(QMainWindow):
             return
 
         for i, song in enumerate(self.songs):
-            self.song_list.addItem(f"{i + 1:02d}.  {song.title}")
+            self.song_list.addItem(f"{i + 1:02d}   {song.title}")
 
-        self.btn_launch.setEnabled(bool(self.songs))
-        if self.songs:
-            self.song_list.setCurrentRow(0)
+        titles = [s.title for s in self.songs]
+        self._web_server.set_titles(titles)
 
-        self._web_server.set_titles([s.title for s in self.songs])
-        self._web_server.push_setlist([s.title for s in self.songs])
+        if not self._prompters:
+            self.btn_launch.setEnabled(bool(self.songs))
+            if self.songs:
+                self.song_list.setCurrentRow(0)
+            self._web_server.push_setlist(titles)
+            return
 
+        # Prompteur en cours (ex. sauvegarde depuis l'éditeur pendant le concert) :
+        # on reste sur la même chanson au lieu de revenir à la première.
+        if not self.songs:
+            self._stop()
+            return
+        index = min(self._prompters[0].current_index, len(self.songs) - 1)
         for p in self._prompters:
-            if not p.isHidden():
-                p.songs = self.songs
-                p.go_to(0)
+            p.songs = self.songs
+        self._on_navigate(index)
 
     # ── Synchronisation navigation + scroll ──────────────────────────────────
 
     def _on_navigate(self, index: int):
+        self._web_last_block = -1
         for p in self._prompters:
             p.go_to(index)
         self.song_list.setCurrentRow(index)
         self._web_server.push_navigate(index)
 
     def _flush_web_scroll(self):
-        if self._web_scroll_source and not self._web_scroll_source.isHidden():
-            cursor = self._web_scroll_source.view.cursorForPosition(QPoint(0, 1))
-            self._web_server.push_scroll_line(cursor.block().blockNumber())
-            self._web_scroll_source = None
-        else:
-            # Plus de scroll actif : on arrête le timer
-            self._web_scroll_timer.stop()
-            self._web_scroll_source = None
+        source = self._web_scroll_source
+        self._web_scroll_source = None
+        if source is None or source.isHidden():
+            self._web_scroll_timer.stop()   # plus de défilement actif
+            return
+        block = source.view.cursorForPosition(QPoint(0, 1)).block().blockNumber()
+        if block != self._web_last_block:   # rien à envoyer si le bloc du haut n'a pas changé
+            self._web_last_block = block
+            self._web_server.push_scroll_line(block)
 
     def _on_scroll(self, source: PrompterWindow, pos: int):
         for p in self._prompters:
@@ -1271,48 +1343,65 @@ class ControlWindow(QMainWindow):
     def _double_click(self, item):
         self._launch(self.song_list.row(item))
 
+    def _push_song(self, html: str):
+        self._web_last_block = -1
+        self._web_server.push_song(html)
+
     def _launch(self, start_index: int = 0):
         if not self.songs:
             return
-
         selected = self._selected_screens()
         if not selected:
             return
 
-        # Ferme les fenêtres précédentes
-        for p in self._prompters:
-            p.close()
-        self._prompters.clear()
+        self._close_prompters()
 
         for i, scr in enumerate(selected):
             p = PrompterWindow(self.songs, start_index,
                                on_navigate=self._on_navigate,
                                on_scroll=self._on_scroll,
-                               on_display=self._web_server.push_song if i == 0 else None,
+                               on_display=self._push_song if i == 0 else None,
                                font_family=self._css_font(),
                                scroll_speed=self._scroll_speed,
-                               on_autoscroll=self._on_autoscroll_state if i == 0 else None)
+                               on_autoscroll=self._on_autoscroll_state if i == 0 else None,
+                               on_closed=self._on_prompter_closed)
             p.view.set_auto_scroll_speed(self._autoscroll_speed)
+            p.set_clock_enabled(self._clock_enabled)
+            p.set_clock_size(self._clock_size)
             p.setGeometry(scr.geometry())
             p.showFullScreen()
             self._prompters.append(p)
 
+        self.song_list.setCurrentRow(start_index)
+        self._web_server.push_navigate(start_index)
         self.btn_launch.setEnabled(False)
         self.btn_stop.setEnabled(True)
 
-    def _stop(self):
-        for p in self._prompters:
+    def _close_prompters(self):
+        prompters, self._prompters = self._prompters, []
+        for p in prompters:
             p.close()
-        self._prompters.clear()
+
+    def _on_prompter_closed(self, window: PrompterWindow):
+        """Une fenêtre prompteur fermée seule (Échap) : si c'était la dernière, on arrête proprement."""
+        if window in self._prompters:
+            self._prompters.remove(window)
+            if not self._prompters:
+                self._stop()
+
+    def _stop(self):
+        self._close_prompters()
+        self._autoscroll_cb.blockSignals(True)
         self._autoscroll_cb.setChecked(False)
+        self._autoscroll_cb.blockSignals(False)
         self.btn_stop.setEnabled(False)
         self.btn_launch.setEnabled(bool(self.songs))
         self._web_server.push_setlist([s.title for s in self.songs])
 
     def closeEvent(self, event):
-        for p in self._prompters:
-            p.close()
-        self._prompters.clear()
+        self._close_prompters()
+        self._cmd_timer.stop()
+        self._web_scroll_timer.stop()
         self._web_server.stop()
         _allow_sleep(self._caffeinate)
         event.accept()
@@ -1324,6 +1413,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Prompt-Live")
     app.setOrganizationName("Prompt-Live")
+    _install_excepthook()
 
     _load_bundled_fonts()
     window = ControlWindow()

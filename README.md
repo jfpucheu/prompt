@@ -48,11 +48,13 @@ Prompt-Live est une application **macOS et Windows** pour afficher paroles et ac
 
 ## Installation (développement)
 
+Python **3.10 ou plus récent** est requis (3.12 recommandé, comme la CI). Le Python 3.9 fourni par les outils en ligne de commande d'Apple ne reçoit plus de correctifs de sécurité.
+
 **macOS**
 ```bash
 git clone https://github.com/jfpucheu/prompt-live.git
 cd prompt-live
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ./run.sh
@@ -201,7 +203,9 @@ Sur le même réseau Wi-Fi, ouvrir un navigateur sur l'iPad et aller sur :
 http://<IP de l'ordinateur>:8765
 ```
 
-L'adresse IP est affichée dans la fenêtre de contrôle. La tablette suit le défilement en temps réel.
+L'adresse IP est affichée dans la fenêtre de contrôle (bouton **Copier**). La tablette suit le défilement en temps réel.
+
+> **Réseau et sécurité** — le serveur iPad n'a pas de mot de passe : tout appareil connecté au même réseau peut lire les paroles et piloter le prompteur, comme une télécommande. Sur un Wi-Fi public (salle, festival), préférez un réseau dédié ou le partage de connexion de votre téléphone. Les sites web ouverts sur l'ordinateur ou la tablette, eux, ne peuvent pas piloter le prompteur (contrôle d'origine, protection contre le DNS rebinding).
 
 ---
 

@@ -9,6 +9,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ('fonts', 'fonts'),
+        ('web', 'web'),        # client iPad servi par web_server.py
+        ('assets', 'assets'),  # icônes du thème (theme.py)
     ],
     hiddenimports=[
         'PyQt6.QtCore',

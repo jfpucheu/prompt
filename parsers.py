@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -21,6 +22,20 @@ DEFAULT_FONT_LYRICS    = 28
 DEFAULT_FONT_CHORDS    = 18
 DEFAULT_FONT_SECTION   = 16
 DEFAULT_SECTION_COLOR  = "#AAAAAA"
+
+# Bornes des valeurs d'en-tête : une taille absurde (TailleParoles: 999999)
+# bloque la mise en page Qt et le navigateur de l'iPad.
+FONT_SIZE_MIN = 8
+FONT_SIZE_MAX = 300
+TRANSPOSE_MIN = -24
+TRANSPOSE_MAX = 24
+
+# Au-delà, le fichier n'est pas une chanson : on refuse de le charger en mémoire.
+MAX_FILE_BYTES = 2 * 1024 * 1024
+
+TAB_WIDTH = 4
+
+_HEX_COLOR_RE = re.compile(r'^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$')
 
 # Accord valide : racine A-G, altération optionnelle, qualité, chiffres, basse optionnelle
 _CHORD_TOKEN_RE = re.compile(
@@ -51,13 +66,44 @@ def is_chord_line(text: str) -> bool:
     return all(_CHORD_TOKEN_RE.match(t) for t in tokens)
 
 
-def resolve_color(value: str) -> str:
+def resolve_color(value: str, default: str = "#FFFFFF") -> str:
+    """Nom de couleur ou hexadécimal → '#RRGGBB'. Toute autre valeur → `default`."""
     v = value.strip().lower()
     if v in NAMED_COLORS:
         return NAMED_COLORS[v]
-    if re.match(r'^#?[0-9a-fA-F]{3,8}$', v):
-        return f"#{v.lstrip('#').upper()}"
-    return "#FFFFFF"
+    m = _HEX_COLOR_RE.match(v)
+    if m:
+        return f"#{m.group(1).upper()}"
+    return default
+
+
+def is_safe_color(value: str) -> bool:
+    """True si `value` est une couleur hexadécimale CSS valide ('#RGB', '#RRGGBB'…)."""
+    return bool(value) and value.startswith('#') and bool(_HEX_COLOR_RE.match(value))
+
+
+def _clamp_int(raw: str, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(raw.strip())))
+    except ValueError:
+        return default
+
+
+def read_prompt_file(file_path: str) -> str:
+    """Lit un fichier .prompt : UTF-8 (avec ou sans BOM), sinon Latin-1.
+
+    Les fichiers enregistrés par le Bloc-notes Windows commencent par un BOM
+    qui masquait la première balise d'en-tête (« Titre: »).
+    """
+    if os.path.getsize(file_path) > MAX_FILE_BYTES:
+        raise ValueError(f"fichier trop volumineux (> {MAX_FILE_BYTES // 1024} Ko)")
+    with open(file_path, "rb") as f:
+        data = f.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 @dataclass
@@ -107,14 +153,15 @@ _DEF_RE = re.compile(r'^@(\w+)\s*:\s*(.+)')
 
 
 def parse_prompt(file_path: str) -> Song:
-    with open(file_path, encoding="utf-8") as f:
-        lines = [l.rstrip('\n') for l in f]
-    return _parse_lines(lines, file_path)
+    return parse_prompt_text(read_prompt_file(file_path), file_path)
 
 
 def parse_prompt_text(text: str, file_path: str = "") -> Song:
     """Parse depuis un string (pour la prévisualisation en direct)."""
-    lines = [l.rstrip('\r') for l in text.split('\n')]
+    if text.startswith('﻿'):
+        text = text[1:]
+    # Les tabulations casseraient l'alignement des accords en colonnes.
+    lines = [l.rstrip('\r').expandtabs(TAB_WIDTH) for l in text.split('\n')]
     return _parse_lines(lines, file_path)
 
 
@@ -150,32 +197,20 @@ def _parse_lines(lines: list, file_path: str) -> Song:
         elif sl.startswith("notes:"):
             notes = stripped.split(":", 1)[1].strip()
         elif sl.startswith("tailleparoles:"):
-            try:
-                font_lyrics = int(stripped.split(":", 1)[1].strip())
-            except ValueError:
-                pass
+            font_lyrics = _clamp_int(stripped.split(":", 1)[1], FONT_SIZE_MIN, FONT_SIZE_MAX, font_lyrics)
         elif sl.startswith("tailleaccords:"):
-            try:
-                font_chords = int(stripped.split(":", 1)[1].strip())
-            except ValueError:
-                pass
+            font_chords = _clamp_int(stripped.split(":", 1)[1], FONT_SIZE_MIN, FONT_SIZE_MAX, font_chords)
         elif sl.startswith("taillesection:"):
-            try:
-                font_section = int(stripped.split(":", 1)[1].strip())
-            except ValueError:
-                pass
+            font_section = _clamp_int(stripped.split(":", 1)[1], FONT_SIZE_MIN, FONT_SIZE_MAX, font_section)
         elif sl.startswith("afficheraccords:"):
             val = stripped.split(":", 1)[1].strip().lower()
             show_chords = val not in ("non", "no", "false", "0")
         elif sl.startswith("transposition:"):
-            try:
-                transpose = int(stripped.split(":", 1)[1].strip())
-            except ValueError:
-                pass
+            transpose = _clamp_int(stripped.split(":", 1)[1], TRANSPOSE_MIN, TRANSPOSE_MAX, transpose)
         elif sl.startswith("couleursection:"):
-            section_color = resolve_color(stripped.split(":", 1)[1].strip())
+            section_color = resolve_color(stripped.split(":", 1)[1], DEFAULT_SECTION_COLOR)
         elif sl.startswith("couleuraccords:"):
-            chord_color = resolve_color(stripped.split(":", 1)[1].strip())
+            chord_color = resolve_color(stripped.split(":", 1)[1], DEFAULT_CHORD_COLOR)
         elif m := _DEF_RE.match(stripped):
             original = m.group(1)
             tags[original.lower()] = resolve_color(m.group(2))
@@ -301,14 +336,17 @@ def _extract_order(filename: str) -> int:
     return int(num) if num else 9999
 
 
-def load_songs(directory: str) -> list[Song]:
+def load_songs(directory: str) -> "list[Song]":
     songs = []
     for filename in sorted(os.listdir(directory)):
         if not filename.lower().endswith(".prompt"):
             continue
+        path = os.path.join(directory, filename)
+        if not os.path.isfile(path):
+            continue
         try:
-            songs.append(parse_prompt(os.path.join(directory, filename)))
+            songs.append(parse_prompt(path))
         except Exception as e:
-            print(f"[Prompt-Live] Erreur '{filename}': {e}")
+            print(f"[Prompt-Live] Erreur '{filename}': {e}", file=sys.stderr)
     songs.sort(key=lambda s: s.order)
     return songs

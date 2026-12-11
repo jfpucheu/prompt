@@ -1,0 +1,170 @@
+/* Prompt-Live — client iPad / navigateur
+   Fond noir pour la scène ; textes d'interface à contraste ≥ 4.5:1. */
+
+:root {
+  --bg: #000;
+  --surface: #121214;
+  --surface-2: #1c1c1f;
+  --line: #2a2a2e;
+  --text: #f2f2f4;
+  --text-2: #a9a9b2;
+  --text-3: #85858f;
+  --accent: #34d399;
+  --danger: #f87171;
+  --radius: 14px;
+  --bar-h: 72px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { height: 100%; background: var(--bg); -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-font);
+  overflow-x: hidden;
+  padding: calc(28px + var(--safe-t)) 32px calc(var(--bar-h) + 32px + var(--safe-b));
+}
+body.follower { padding-bottom: calc(32px + var(--safe-b)); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+         touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+         -webkit-user-select: none; user-select: none; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round; }
+svg .fill { fill: currentColor; stroke: none; }
+[hidden] { display: none !important; }
+
+/* ── Contenu ─────────────────────────────────────────────────────────────── */
+#content { max-width: 100%; }
+#content p { margin: 0; }
+.placeholder {
+  color: var(--text-3);
+  font-size: 20px;
+  text-align: center;
+  padding-top: 38vh;
+}
+
+.setlist { max-width: 680px; margin: 24px auto 0; }
+.eyebrow {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.setlist .eyebrow { margin-bottom: 16px; }
+.setlist ol { list-style: none; }
+.setlist li {
+  display: flex; align-items: baseline; gap: 16px;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 24px; line-height: 1.3;
+  color: var(--text);
+}
+.num {
+  color: var(--text-3);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  min-width: 28px; text-align: right; flex-shrink: 0;
+}
+
+/* ── Voyant de connexion ─────────────────────────────────────────────────── */
+#status {
+  position: fixed; top: calc(12px + var(--safe-t)); right: 14px; z-index: 250;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 999px;
+  background: rgba(18,18,20,.85);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 13px; color: var(--text-2);
+  -webkit-user-select: none; user-select: none; touch-action: none;
+  transition: opacity .4s;
+}
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+#status.online { opacity: .55; padding: 6px; }
+#status.online .status-dot { background: var(--accent); }
+#status.online .status-text { display: none; }
+
+/* ── Barre de commandes ──────────────────────────────────────────────────── */
+#controls {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 200;
+  height: calc(var(--bar-h) + var(--safe-b));
+  padding: 0 12px var(--safe-b);
+  display: flex; align-items: center; justify-content: space-evenly;
+  background: rgba(10,10,12,.92);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+}
+body.follower #controls { display: none; }
+.ctl {
+  width: 64px; height: 56px; border-radius: 12px;
+  display: grid; place-items: center;
+  color: var(--text-2);
+  transition: background .12s, color .12s;
+}
+.ctl:active { background: var(--surface-2); color: var(--text); }
+.ctl-main { width: 76px; background: var(--surface); color: var(--text); }
+.ctl-main .icon-pause { display: none; }
+.ctl-main[aria-pressed="true"] { background: var(--accent); color: #05261a; }
+.ctl-main[aria-pressed="true"] .icon-play { display: none; }
+.ctl-main[aria-pressed="true"] .icon-pause { display: block; }
+
+/* ── Overlays ────────────────────────────────────────────────────────────── */
+.overlay {
+  display: none; position: fixed; inset: 0; z-index: 300;
+  background: var(--bg);
+}
+.overlay.open { display: flex; }
+
+#mode-overlay { z-index: 400; align-items: center; justify-content: center; padding: 24px; }
+.mode-box { width: 100%; max-width: 620px; text-align: center; }
+.mode-heading { font-size: 26px; font-weight: 600; margin: 10px 0 28px; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.mode-card {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 28px 20px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  text-align: center; transition: border-color .15s, background .15s;
+}
+.mode-card:active { background: var(--surface-2); border-color: var(--accent); }
+.mode-icon { width: 40px; height: 40px; color: var(--accent); stroke-width: 1.6; }
+.mode-name { font-size: 20px; font-weight: 600; color: var(--text); }
+.mode-desc { font-size: 15px; line-height: 1.45; color: var(--text-2); }
+.mode-hint { margin-top: 24px; font-size: 14px; color: var(--text-3); }
+
+#list-overlay { flex-direction: column; padding-top: var(--safe-t); }
+.list-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 16px 16px 12px 24px; border-bottom: 1px solid var(--line); flex-shrink: 0;
+}
+.icon-btn { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; color: var(--text-2); }
+.icon-btn:active { background: var(--surface-2); color: var(--text); }
+.list-items {
+  flex: 1; overflow-y: auto; list-style: none;
+  padding: 0 0 calc(24px + var(--safe-b)); -webkit-overflow-scrolling: touch;
+}
+.list-row {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  padding: 18px 24px; border-bottom: 1px solid var(--line);
+  font-size: 22px; line-height: 1.3; text-align: left; color: var(--text-2);
+}
+.list-row:active { background: var(--surface); color: var(--text); }
+.list-row.current { color: var(--text); background: var(--surface); }
+.list-row.current .num { color: var(--accent); }
+
+/* ── Bannière iOS ────────────────────────────────────────────────────────── */
+#pwa-hint {
+  position: fixed; left: 50%; bottom: calc(var(--bar-h) + 20px + var(--safe-b)); z-index: 350;
+  transform: translateX(-50%);
+  width: min(340px, calc(100% - 32px));
+  padding: 14px 16px;
+  background: rgba(28,28,31,.96);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--text-2); font-size: 15px; line-height: 1.5; text-align: center;
+}
+#pwa-hint strong { color: var(--text); }
+#pwa-close { margin-top: 10px; padding: 8px 12px; color: var(--accent); font-size: 14px; font-weight: 600; }
