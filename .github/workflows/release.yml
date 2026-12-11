@@ -35,7 +35,7 @@ jobs:
             arch: intel
             python: python3.12
             platform: macos
-          - os: macos-14
+          - os: macos-15
             arch: silicon
             python: python3
             platform: macos
