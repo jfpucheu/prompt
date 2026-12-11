@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate prompt-live.icns from prompt-live.svg using PyQt6.
+Generate promptinglive.icns from promptinglive.svg using PyQt6.
 Run from the project root:  python logo/make_icns.py
 """
 import os
@@ -9,9 +9,9 @@ import subprocess
 import shutil
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-SVG_PATH   = os.path.join(SCRIPT_DIR, "prompt-live.svg")
-ICONSET    = os.path.join(SCRIPT_DIR, "prompt-live.iconset")
-ICNS_OUT   = os.path.join(SCRIPT_DIR, "prompt-live.icns")
+SVG_PATH   = os.path.join(SCRIPT_DIR, "promptinglive.svg")
+ICONSET    = os.path.join(SCRIPT_DIR, "promptinglive.iconset")
+ICNS_OUT   = os.path.join(SCRIPT_DIR, "promptinglive.icns")
 
 ENTRIES = [
     ("icon_16x16.png",      16),

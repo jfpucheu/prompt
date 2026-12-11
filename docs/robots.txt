@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jfpucheu.github.io/prompt-live/sitemap.xml
+Sitemap: https://jfpucheu.github.io/promptinglive/sitemap.xml

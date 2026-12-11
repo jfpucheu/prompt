@@ -5,6 +5,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
 
+permissions:
+  contents: read
+
 jobs:
   # ── Tests ────────────────────────────────────────────────────────────────────
   test:
@@ -17,6 +20,10 @@ jobs:
           python-version: '3.12'
       - name: Run tests
         run: python test_suite.py
+      - name: Audit dependencies (CVE)
+        run: |
+          python -m pip install --quiet pip-audit
+          pip-audit -r requirements.txt
 
   # ── Build macOS + Windows ────────────────────────────────────────────────────
   build:
@@ -42,8 +49,18 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      # Le runner auto-hébergé est une machine personnelle : jamais de code
+      # venant d'un fork dessus (il s'exécuterait avec ses accès).
+      - name: Refuse fork PRs on self-hosted runner
+        if: matrix.os == 'self-hosted' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "PR depuis un fork : build Intel auto-hébergé ignoré."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python (GitHub-hosted only)
         if: matrix.arch == 'silicon' || matrix.platform == 'windows'
@@ -61,20 +78,20 @@ jobs:
 
       - name: Build app (macOS)
         if: matrix.platform == 'macos'
-        run: .venv/bin/pyinstaller prompt-live.spec --clean --noconfirm
+        run: .venv/bin/pyinstaller promptinglive.spec --clean --noconfirm
 
       - name: Zip app (macOS)
         if: matrix.platform == 'macos'
         run: |
           cd dist
-          ditto -c -k --keepParent Prompt-Live.app "../Prompt-Live-apple-${{ matrix.arch }}.zip"
+          ditto -c -k --keepParent PromptingLive.app "../PromptingLive-apple-${{ matrix.arch }}.zip"
 
       - name: Upload artifact (macOS)
         if: matrix.platform == 'macos'
         uses: actions/upload-artifact@v4
         with:
-          name: Prompt-Live-apple-${{ matrix.arch }}
-          path: Prompt-Live-apple-${{ matrix.arch }}.zip
+          name: PromptingLive-apple-${{ matrix.arch }}
+          path: PromptingLive-apple-${{ matrix.arch }}.zip
           retention-days: 7
 
       # Windows ────────────────────────────────────────────────────────────────
@@ -90,24 +107,24 @@ jobs:
         run: |
           .venv\Scripts\python -c "
           from PIL import Image
-          img = Image.open('logo/prompt-live.icns')
-          img.save('logo/prompt-live.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          img = Image.open('logo/promptinglive.icns')
+          img.save('logo/promptinglive.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
           "
 
       - name: Build app (Windows)
         if: matrix.platform == 'windows'
-        run: .venv\Scripts\pyinstaller prompt-live.spec --clean --noconfirm
+        run: .venv\Scripts\pyinstaller promptinglive.spec --clean --noconfirm
 
       - name: Zip app (Windows)
         if: matrix.platform == 'windows'
-        run: Compress-Archive -Path dist\Prompt-Live -DestinationPath Prompt-Live-windows-x64.zip
+        run: Compress-Archive -Path dist\PromptingLive -DestinationPath PromptingLive-windows-x64.zip
 
       - name: Upload artifact (Windows)
         if: matrix.platform == 'windows'
         uses: actions/upload-artifact@v4
         with:
-          name: Prompt-Live-windows-x64
-          path: Prompt-Live-windows-x64.zip
+          name: PromptingLive-windows-x64
+          path: PromptingLive-windows-x64.zip
           retention-days: 7
 
   # ── Pré-release temporaire ───────────────────────────────────────────────────
@@ -145,9 +162,9 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" &>/dev/null; then
             # Met à jour les assets de la release existante
             gh release upload "$TAG" \
-              Prompt-Live-apple-intel.zip \
-              Prompt-Live-apple-silicon.zip \
-              Prompt-Live-windows-x64.zip \
+              PromptingLive-apple-intel.zip \
+              PromptingLive-apple-silicon.zip \
+              PromptingLive-windows-x64.zip \
               --clobber \
               --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" \
@@ -157,9 +174,9 @@ jobs:
           else
             # Crée la release et le tag sur le commit de la PR
             gh release create "$TAG" \
-              Prompt-Live-apple-intel.zip \
-              Prompt-Live-apple-silicon.zip \
-              Prompt-Live-windows-x64.zip \
+              PromptingLive-apple-intel.zip \
+              PromptingLive-apple-silicon.zip \
+              PromptingLive-windows-x64.zip \
               --prerelease \
               --title "$TITLE" \
               --notes "$NOTES" \

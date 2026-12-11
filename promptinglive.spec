@@ -9,6 +9,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ('fonts', 'fonts'),
+        ('web', 'web'),        # client iPad servi par web_server.py
+        ('assets', 'assets'),  # icônes du thème (theme.py)
     ],
     hiddenimports=[
         'PyQt6.QtCore',
@@ -35,14 +37,14 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Prompt-Live',
+    name='PromptingLive',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     console=False,
     disable_windowed_traceback=False,
-    icon='logo/prompt-live.ico' if _win else 'logo/prompt-live.icns',
+    icon='logo/promptinglive.ico' if _win else 'logo/promptinglive.icns',
 )
 
 coll = COLLECT(
@@ -51,14 +53,14 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name='Prompt-Live',
+    name='PromptingLive',
 )
 
 if not _win:
     app = BUNDLE(
         coll,
-        name='Prompt-Live.app',
-        icon='logo/prompt-live.icns',
+        name='PromptingLive.app',
+        icon='logo/promptinglive.icns',
         bundle_identifier='com.promptlive.app',
         info_plist={
             'NSHighResolutionCapable': True,

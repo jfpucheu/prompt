@@ -13,6 +13,12 @@ from parsers import (
     is_chord_line, load_songs,
 )
 from renderer import render_html, _transpose_chord_text
+import re as _re
+
+
+def _visible_text(html: str) -> str:
+    """Texte rendu, sans balises (un accord peut être réparti sur deux spans)."""
+    return _re.sub(r"<[^>]+>", "", html)
 
 
 # ─── Transposition ────────────────────────────────────────────────────────────
@@ -211,17 +217,17 @@ class TestRenderer(unittest.TestCase):
 
     def test_transpose_changes_chords(self):
         song = self._song("Titre: T\n\n[V]\nAm  C  G\n", transpose=2)
-        html = render_html(song)
-        self.assertIn("Bm",  html)
-        self.assertIn("D",   html)
-        self.assertIn("A",   html)
-        self.assertNotIn(">Am<", html)
+        text = _visible_text(render_html(song))
+        self.assertIn("Bm",  text)
+        self.assertIn("D",   text)
+        self.assertIn("A",   text)
+        self.assertNotIn("Am", text)
 
     def test_transpose_zero_keeps_original(self):
         song = self._song("Titre: T\n\n[V]\nAm  C  G\n", transpose=0)
-        html = render_html(song)
-        self.assertIn("Am", html)
-        self.assertIn(">C<", html) if ">C<" in html else self.assertIn("C", html)
+        text = _visible_text(render_html(song))
+        self.assertIn("Am", text)
+        self.assertIn("C", text)
 
     def test_show_chords_false_hides_chords(self):
         song = self._song("AfficherAccords: non\n\n[V]\nC G\nParoles\n")
@@ -252,9 +258,9 @@ class TestRenderer(unittest.TestCase):
 
     def test_transpose_with_bass(self):
         song = self._song("Titre: T\n\n[V]\nG/B   D/F#\n", transpose=2)
-        html = render_html(song)
-        self.assertIn("A/C#", html)
-        self.assertIn("E/G#", html)
+        text = _visible_text(render_html(song))
+        self.assertIn("A/C#", text)
+        self.assertIn("E/G#", text)
 
     def test_transpose_full_song(self):
         """Transposition sur un vrai fichier .prompt."""
@@ -284,12 +290,12 @@ class TestWebServer(unittest.TestCase):
         with urllib.request.urlopen(self.url + "/") as r:
             body = r.read().decode()
         self.assertIn("<!DOCTYPE html>", body)
-        self.assertIn("Prompt-Live", body)
+        self.assertIn("PromptingLive", body)
 
     def test_manifest_served(self):
         with urllib.request.urlopen(self.url + "/manifest.json") as r:
             data = json.loads(r.read())
-        self.assertEqual(data["name"], "Prompt-Live")
+        self.assertEqual(data["name"], "PromptingLive")
 
     def test_404(self):
         import urllib.error
@@ -472,6 +478,300 @@ class TestWebServer(unittest.TestCase):
         self.assertIn("navigate", types)
         nav = next(m for m in msgs if m["type"] == "navigate")
         self.assertEqual(nav["index"], 1)
+
+
+# ─── Robustesse du parseur ────────────────────────────────────────────────────
+
+class TestParserHardening(unittest.TestCase):
+
+    def test_font_sizes_clamped(self):
+        s = parse_prompt_text("TailleParoles: 999999\nTailleAccords: -4\n\n[V]\nx\n")
+        self.assertEqual(s.font_lyrics, 300)
+        self.assertEqual(s.font_chords, 8)
+
+    def test_transpose_clamped(self):
+        s = parse_prompt_text("Transposition: 5000\n\n[V]\nC\n")
+        self.assertEqual(s.transpose, 24)
+
+    def test_invalid_color_falls_back(self):
+        s = parse_prompt_text('CouleurAccords: red;background:url(x)\nCouleurSection: #12345\n\n[V]\n')
+        self.assertEqual(s.chord_color, "#888888")
+        self.assertEqual(s.section_color, "#AAAAAA")
+
+    def test_valid_hex_lengths(self):
+        from parsers import resolve_color
+        for v in ("#abc", "#abcd", "#aabbcc", "#aabbccdd", "abc"):
+            self.assertTrue(resolve_color(v, "").startswith("#"), v)
+        self.assertEqual(resolve_color("#abcde", "X"), "X")
+
+    def test_bom_and_latin1_files(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            p1 = os.path.join(d, "01_bom.prompt")
+            with open(p1, "wb") as f:
+                f.write("﻿Titre: Avec BOM\n\n[V]\nla\n".encode("utf-8"))
+            p2 = os.path.join(d, "02_latin.prompt")
+            with open(p2, "wb") as f:
+                f.write("Titre: Été\n\n[V]\nça\n".encode("latin-1"))
+            songs = load_songs(d)
+        self.assertEqual([s.title for s in songs], ["Avec BOM", "Été"])
+
+    def test_oversized_file_skipped(self):
+        import tempfile, os
+        from parsers import MAX_FILE_BYTES
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "01_big.prompt"), "wb") as f:
+                f.write(b"x" * (MAX_FILE_BYTES + 1))
+            with open(os.path.join(d, "02_ok.prompt"), "w") as f:
+                f.write("Titre: OK\n\n[V]\nla\n")
+            songs = load_songs(d)
+        self.assertEqual([s.title for s in songs], ["OK"])
+
+    def test_tabs_expanded_in_chord_lines(self):
+        s = parse_prompt_text("[V]\nAm\tG\n")
+        line = s.sections[0].lines[0]
+        self.assertTrue(line.is_chord)
+        self.assertEqual(line.chord_positions, [(0, "Am"), (4, "G")])
+
+
+class TestSongSpeed(unittest.TestCase):
+
+    def test_speed_parsed_and_clamped(self):
+        self.assertEqual(parse_prompt_text("Vitesse: 4\n\n[V]\nla\n").speed, 4)
+        self.assertEqual(parse_prompt_text("Vitesse: 99\n\n[V]\nla\n").speed, 10)
+        self.assertIsNone(parse_prompt_text("Vitesse: vite\n\n[V]\nla\n").speed)
+        self.assertIsNone(parse_prompt_text("[V]\nla\n").speed)
+
+
+# ─── Rendu : alignement, échappement, découpage ───────────────────────────────
+
+class TestRendererCore(unittest.TestCase):
+
+    def test_chord_letter_spacing_compensates_size(self):
+        s = parse_prompt_text("TailleParoles: 60\nTailleAccords: 40\n\n[V]\nD   A\nla la\n")
+        html = render_html(s)
+        self.assertIn("letter-spacing:12.0px", html)   # « D » et « A » : 1 lettre × 12 px
+
+    def test_chord_letters_stay_tight(self):
+        """La compensation est sur la dernière lettre : « Bm7 » n'est pas espacé lettre à lettre."""
+        s = parse_prompt_text("TailleParoles: 60\nTailleAccords: 40\n\n[V]\nBm7\n")
+        html = render_html(s)
+        self.assertIn(">Bm<", html)
+        self.assertIn("letter-spacing:36.0px;\">7<", html)
+
+    def test_no_letter_spacing_when_same_size(self):
+        s = parse_prompt_text("TailleParoles: 30\nTailleAccords: 30\n\n[V]\nD   A\n")
+        self.assertNotIn("letter-spacing", render_html(s))
+
+    def test_wrapped_line_keeps_trailing_chords(self):
+        """Un accord placé après la fin des paroles ne doit pas disparaître au découpage."""
+        text = "[V]\nC                        G                    F\nun deux trois quatre cinq six sept\n"
+        s = parse_prompt_text(text)
+        html = render_html(s, chars_per_line=20)
+        for chord in (">C<", ">G<", ">F<"):
+            self.assertIn(chord, html)
+
+    def test_html_escaped(self):
+        s = parse_prompt_text('Titre: x\nNotes: <img src=x onerror=alert(1)>\n\n[<b>"V"</b>]\n<script>alert(1)</script>\n')
+        html = render_html(s)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("<img", html)
+        self.assertNotIn('"V"', html)
+        self.assertIn("&lt;script&gt;", html)
+
+    def test_unsafe_font_family_replaced(self):
+        s = parse_prompt_text("[V]\nla\n")
+        html = render_html(s, font_family='x;}" onmouseover="alert(1)')
+        self.assertNotIn("onmouseover", html)
+
+    def test_unsafe_tag_color_ignored(self):
+        s = parse_prompt_text("[V]\nla\n")
+        s.sections[0].lines[0].color = "red;background:url(http://x)"
+        html = render_html(s)
+        self.assertNotIn("url(", html)
+
+
+try:
+    from PyQt6.QtWidgets import QApplication as _QApp
+    _HAS_QT = True
+except ImportError:
+    _HAS_QT = False
+
+
+@unittest.skipUnless(_HAS_QT, "PyQt6 non installé")
+class TestQtAlignment(unittest.TestCase):
+    """Mesure réelle dans QTextDocument : chaque accord reste au-dessus de sa colonne."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = _QApp.instance() or _QApp([])
+
+    def test_chords_aligned_with_lyrics(self):
+        from PyQt6.QtGui import QTextDocument
+        src = ("TailleParoles: 60\nTailleAccords: 40\n\n[V]\n"
+               "D           A                Bm7/F#  G\n"
+               "  See the stone set in your eyes and more words\n")
+        html = render_html(parse_prompt_text(src), font_family="'Courier New',monospace")
+        doc = QTextDocument()
+        doc.setHtml(html)
+        doc.setTextWidth(6000)
+        doc.documentLayout()
+        chord_b, lyric_b = doc.findBlockByNumber(1), doc.findBlockByNumber(2)
+
+        def x(block, col):
+            return block.layout().lineForTextPosition(col).cursorToX(col)[0]
+
+        text = chord_b.text()
+        cols = [i for i, c in enumerate(text) if c != " " and (i == 0 or text[i - 1] == " ")]
+        self.assertEqual(len(cols), 4)
+        for col in cols:
+            self.assertLess(abs(x(chord_b, col) - x(lyric_b, col)), 1.0, f"colonne {col}")
+
+
+@unittest.skipUnless(_HAS_QT, "PyQt6 non installé")
+class TestEditorHelpers(unittest.TestCase):
+
+    def test_valid_filename(self):
+        from editor import _valid_filename
+        self.assertTrue(_valid_filename("03_Ma chanson.prompt"))
+        for bad in ("../x.prompt", "a/b.prompt", "..\\x", ".cache", "x\x00y"):
+            self.assertFalse(_valid_filename(bad), bad)
+
+    def test_valid_tag_name(self):
+        from editor import _valid_tag_name
+        self.assertTrue(_valid_tag_name("Jean_Paul"))
+        self.assertFalse(_valid_tag_name("Jean Paul"))
+
+    def test_atomic_write(self):
+        import tempfile, os
+        from editor import _atomic_write
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.prompt")
+            _atomic_write(p, "un")
+            _atomic_write(p, "deux")
+            with open(p, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "deux")
+            self.assertEqual(os.listdir(d), ["a.prompt"])
+
+
+# ─── Sécurité du serveur web ──────────────────────────────────────────────────
+
+class TestWebSecurityHelpers(unittest.TestCase):
+
+    def test_validate_command(self):
+        from web_server import validate_command as v
+        self.assertEqual(v({"cmd": "next", "extra": 1}), {"cmd": "next"})
+        self.assertEqual(v({"cmd": "goto", "index": 3}), {"cmd": "goto", "index": 3})
+        self.assertEqual(v({"cmd": "scroll", "d": "up"}), {"cmd": "scroll", "d": "up"})
+        for bad in ([], "next", None, {"cmd": "goto", "index": "x"}, {"cmd": "goto", "index": True},
+                    {"cmd": "goto", "index": -1}, {"cmd": "goto"}, {"cmd": "scroll", "d": "left"},
+                    {"cmd": "rm -rf"}, {"cmd": "scroll_block", "index": 10 ** 12}):
+            self.assertIsNone(v(bad), bad)
+
+    def test_host_is_allowed(self):
+        from web_server import host_is_allowed as h
+        names = {"localhost", "promptinglive.local", "prompt-live.local"}
+        for ok in ("192.168.1.5:8765", "127.0.0.1", "[::1]:8765", "localhost:8765",
+                   "promptinglive.local:8765", "PROMPTINGLIVE.LOCAL", "prompt-live.local:8765", None):
+            self.assertTrue(h(ok, names), ok)
+        for bad in ("evil.example.com:8765", "attacker.test", "192.168.1.5.nip.io:8765"):
+            self.assertFalse(h(bad, names), bad)
+
+    def test_same_origin(self):
+        from web_server import same_origin
+        self.assertTrue(same_origin("http://192.168.1.5:8765", "192.168.1.5:8765"))
+        self.assertFalse(same_origin("http://evil.test", "192.168.1.5:8765"))
+        self.assertFalse(same_origin("null", "192.168.1.5:8765"))
+
+
+class TestWebServerSecurity(unittest.TestCase):
+
+    PORT = 18766
+
+    def setUp(self):
+        from web_server import PromptWebServer
+        self.server = PromptWebServer(port=self.PORT)
+        self.server.start()
+
+    def tearDown(self):
+        self.server.stop()
+
+    def _request(self, method, path, body=None, headers=None):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.PORT, timeout=5)
+        try:
+            conn.request(method, path, body=body, headers=headers or {})
+            r = conn.getresponse()
+            return r.status, dict(r.getheaders()), r.read()
+        finally:
+            conn.close()
+
+    def _post_cmd(self, payload, headers=None):
+        h = {"Content-Type": "application/json"}
+        h.update(headers or {})
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        return self._request("POST", "/cmd", body, h)[0]
+
+    def test_valid_cmd_accepted(self):
+        self.assertEqual(self._post_cmd({"cmd": "next"}), 204)
+        self.assertEqual(self.server.poll_commands(), [{"cmd": "next"}])
+
+    def test_same_origin_cmd_accepted(self):
+        status = self._post_cmd({"cmd": "prev"}, {"Origin": f"http://127.0.0.1:{self.PORT}",
+                                                  "Host": f"127.0.0.1:{self.PORT}"})
+        self.assertEqual(status, 204)
+
+    def test_cross_origin_cmd_rejected(self):
+        self.assertEqual(self._post_cmd({"cmd": "next"}, {"Origin": "http://evil.test"}), 403)
+        self.assertEqual(self.server.poll_commands(), [])
+
+    def test_cross_site_fetch_metadata_rejected(self):
+        self.assertEqual(self._post_cmd({"cmd": "next"}, {"Sec-Fetch-Site": "cross-site"}), 403)
+
+    def test_form_content_type_rejected(self):
+        """Un formulaire HTML d'un autre site envoie text/plain : refusé."""
+        status = self._request("POST", "/cmd", b'{"cmd":"next"}', {"Content-Type": "text/plain"})[0]
+        self.assertEqual(status, 403)
+        self.assertEqual(self.server.poll_commands(), [])
+
+    def test_invalid_commands_rejected(self):
+        for bad in (b"not json", b"[1,2]", b'{"cmd":"goto","index":"x"}', b"[" * 3000):
+            self.assertEqual(self._post_cmd(bad), 400 if len(bad) <= 4096 else 413, bad[:20])
+        self.assertEqual(self.server.poll_commands(), [])
+
+    def test_oversized_body_rejected(self):
+        self.assertEqual(self._post_cmd(b"{" + b" " * 10000 + b"}"), 413)
+
+    def test_dns_rebinding_host_rejected(self):
+        status = self._request("GET", "/events", headers={"Host": "evil.example.com"})[0]
+        self.assertEqual(status, 421)
+
+    def test_security_headers_and_csp(self):
+        status, headers, body = self._request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("script-src 'self'", headers.get("Content-Security-Policy", ""))
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
+        self.assertNotIn("Python", headers.get("Server", ""))
+        self.assertNotIn(b"onclick=", body)
+
+    def test_assets_served(self):
+        for path, mime in (("/app.js", "text/javascript"), ("/app.css", "text/css")):
+            status, headers, body = self._request("GET", path)
+            self.assertEqual(status, 200)
+            self.assertTrue(headers["Content-Type"].startswith(mime))
+            self.assertGreater(len(body), 100)
+
+    def test_query_string_on_index(self):
+        self.assertEqual(self._request("GET", "/?v=2")[0], 200)
+
+    def test_command_queue_bounded(self):
+        from web_server import MAX_PENDING_COMMANDS
+        for _ in range(MAX_PENDING_COMMANDS + 10):
+            self.server._commands.append({"cmd": "next"})
+        self.assertEqual(len(self.server.poll_commands()), MAX_PENDING_COMMANDS)
 
 
 if __name__ == "__main__":

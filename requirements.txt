@@ -1,4 +1,4 @@
-PyQt6>=6.4.0
-PyMuPDF>=1.23.0
-python-docx>=0.8.11
-zeroconf>=0.38.0
+# Python >= 3.10 (les versions corrigées de zeroconf n'existent plus pour 3.9).
+# Planchers = premières versions sans vulnérabilité connue (pip-audit, déc. 2026).
+PyQt6>=6.10.2
+zeroconf>=0.149.16

@@ -15,8 +15,9 @@ from PyQt6.QtGui import (
     QColor, QFont, QFontMetrics, QTextCharFormat, QKeySequence, QShortcut,
     QTextCursor, QTextBlockUserData, QTextBlockFormat,
 )
-from parsers import parse_prompt_text, transpose_chord
-from renderer import _wrap_splits, _rebuild_chord_text, _transpose_chord_text
+from parsers import parse_prompt_text, read_prompt_file, transpose_chord
+import theme
+from renderer import _wrap_splits, _rebuild_chord_text, _transpose_chord_text, chord_slice_end
 
 
 # ── Utilitaires ───────────────────────────────────────────────────────────────
@@ -38,6 +39,35 @@ def _resize_block(block, size: float):
     fmt = QTextCharFormat()
     fmt.setFontPointSize(size)
     bc.mergeCharFormat(fmt)
+
+_TAG_NAME_RE = re.compile(r'^\w+$')
+
+
+def _valid_tag_name(name: str) -> bool:
+    """Le format .prompt n'accepte que @Mot (lettres, chiffres, _) : sinon le tag est perdu à la relecture."""
+    return bool(_TAG_NAME_RE.match(name))
+
+
+def _valid_filename(name: str) -> bool:
+    """Nom simple dans le répertoire courant : pas de chemin, pas de fichier caché."""
+    return (name == os.path.basename(name) and "/" not in name and "\\" not in name
+            and not name.startswith(".") and "\x00" not in name)
+
+
+def _atomic_write(path: str, text: str):
+    """Écrit via un fichier temporaire puis le renomme : un disque plein ou un
+    plantage pendant l'écriture ne laisse jamais une chanson tronquée."""
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
 
 def _extract_header(content: str) -> str:
     m = re.search(r'^\[', content, re.MULTILINE)
@@ -71,7 +101,8 @@ class ColorButton(QPushButton):
 
     def _apply(self):
         self.setStyleSheet(
-            f"background:{self._color}; border:1px solid #aaa; border-radius:3px;"
+            f"background:{self._color}; border:1px solid #55555c; border-radius:5px;"
+            "padding:0; min-height:0;"
         )
 
     @property
@@ -258,7 +289,8 @@ class _SettingsPanel(QScrollArea):
         rh.addWidget(cb)
 
         lbl = QLabel(name)
-        lbl.setStyleSheet("color:#ccc; font-size:12px;")
+        lbl.setTextFormat(Qt.TextFormat.PlainText)
+        lbl.setStyleSheet("color:#d8d8dc; font-size:12px;")
         rh.addWidget(lbl, 1)
 
         btn_ren = self._icon_btn("✏")
@@ -275,8 +307,12 @@ class _SettingsPanel(QScrollArea):
         self._current_tags.append(name)
 
     def _add_tag_dialog(self):
-        name, ok = QInputDialog.getText(self, "Nouvel acteur", "Prénom :")
+        name, ok = QInputDialog.getText(self, "Nouvel acteur", "Prénom (un seul mot) :")
         if not ok or not name.strip():
+            return
+        if not _valid_tag_name(name.strip()):
+            QMessageBox.warning(self, "Prénom invalide",
+                                "Un seul mot, sans espace ni ponctuation (ex. : Vanessa, Jean_Paul).")
             return
         c = QColorDialog.getColor(QColor("#FF5555"), self, "Couleur de l'acteur")
         color = c.name().upper() if c.isValid() else "#FF5555"
@@ -288,6 +324,10 @@ class _SettingsPanel(QScrollArea):
             self, "Renommer l'acteur", "Nouveau prénom :", text=old_name
         )
         if not ok or not new_name.strip() or new_name.strip() == old_name:
+            return
+        if not _valid_tag_name(new_name.strip()):
+            QMessageBox.warning(self, "Prénom invalide",
+                                "Un seul mot, sans espace ni ponctuation (ex. : Vanessa, Jean_Paul).")
             return
         # Met à jour le label et reconnecte le bouton couleur
         lbl.setText(new_name.strip())
@@ -315,8 +355,8 @@ class _SettingsPanel(QScrollArea):
     def _sep_label(self, text):
         lbl = QLabel(text)
         lbl.setStyleSheet(
-            "font-size:9px; letter-spacing:1px; color:#888;"
-            "border-top:1px solid #ccc; padding-top:8px; margin-top:4px;"
+            "font-size:10px; font-weight:600; letter-spacing:1px; color:#8e8e96;"
+            "border-top:1px solid #2c2c31; padding-top:10px; margin-top:6px;"
         )
         return lbl
 
@@ -328,6 +368,8 @@ class _SettingsPanel(QScrollArea):
         lbl.setFixedWidth(60)
         row.addWidget(lbl)
         row.addWidget(widget)
+        if isinstance(widget, ColorButton):
+            row.addStretch()
         self._vbox.addLayout(row)
 
     def _spinbox(self, lo, hi):
@@ -338,8 +380,8 @@ class _SettingsPanel(QScrollArea):
 
     def _icon_btn(self, icon, hover_color="#000"):
         btn = QPushButton(icon)
-        btn.setFixedSize(22, 22)
-        btn.setStyleSheet("font-size:11px;")
+        btn.setFixedSize(24, 24)
+        btn.setProperty("shape", "icon")
         return btn
 
 
@@ -356,7 +398,8 @@ class EditorWindow(QMainWindow):
         self._modified     = False
         self._song         = None
 
-        self.setWindowTitle("Prompt-Live — Éditeur")
+        self.setWindowTitle("PromptingLive — Éditeur")
+        self.setStyleSheet(theme.STYLESHEET)
         self.setMinimumSize(1200, 800)
         self.resize(1400, 900)
 
@@ -388,7 +431,8 @@ class EditorWindow(QMainWindow):
 
         bh.addStretch()
         self._lbl_status = QLabel("")
-        self._lbl_status.setStyleSheet("font-size:11px;")
+        self._lbl_status.setTextFormat(Qt.TextFormat.PlainText)
+        self._lbl_status.setStyleSheet("font-size:11px; color:#9a9aa2;")
         bh.addWidget(self._lbl_status)
 
         sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.VLine)
@@ -509,8 +553,7 @@ class EditorWindow(QMainWindow):
 
     def _load(self, path: str):
         try:
-            with open(path, encoding="utf-8") as f:
-                raw = f.read()
+            raw = read_prompt_file(path)
         except Exception as e:
             self._set_status(f"Erreur : {e}"); return
         self._current_path = path
@@ -528,19 +571,19 @@ class EditorWindow(QMainWindow):
         self._set_modified(False)
         self._set_status(os.path.basename(path))
 
-    def _save(self):
-        if not self._current_path or not self._song: return
+    def _save(self) -> bool:
+        if not self._current_path or not self._song: return False
         header = self._build_header()
         content = self._extract_content()
         try:
-            with open(self._current_path, "w", encoding="utf-8") as f:
-                f.write(header + "\n\n" + content)
+            _atomic_write(self._current_path, header + "\n\n" + content)
         except Exception as e:
-            self._set_status(f"Erreur : {e}"); return
+            self._set_status(f"Erreur : {e}"); return False
         self._set_modified(False)
         self._set_status(f"{os.path.basename(self._current_path)}  ✓")
         if self._on_save:
             self._on_save()
+        return True
 
     def _new_file(self):
         if not self._directory or not self._confirm_discard(): return
@@ -548,16 +591,20 @@ class EditorWindow(QMainWindow):
                     if n.lower().endswith(".prompt")]
         default = f"{len(existing)+1:02d}_Nouvelle chanson.prompt"
         name, ok = QInputDialog.getText(self, "Nouveau fichier", "Nom :", text=default)
-        if not ok or not name.strip(): return
+        name = name.strip()
+        if not ok or not name: return
+        if not _valid_filename(name):
+            self._set_status("Nom de fichier invalide."); return
         if not name.lower().endswith(".prompt"):
             name += ".prompt"
-        path = os.path.join(self._directory, name.strip())
+        path = os.path.join(self._directory, name)
         if os.path.exists(path):
             self._set_status("Existe déjà."); return
-        base = re.sub(r'^[\d_ -]+', '', os.path.splitext(name.strip())[0])
+        base = re.sub(r'^[\d_ -]+', '', os.path.splitext(name)[0])
         tpl = f"Titre: {base}\nTailleParoles: 28\n\n[Intro]\n"
         try:
-            with open(path, "w", encoding="utf-8") as f:
+            # "x" : ne jamais écraser un fichier créé entre-temps
+            with open(path, "x", encoding="utf-8") as f:
                 f.write(tpl)
         except Exception as e:
             self._set_status(f"Erreur : {e}"); return
@@ -627,12 +674,13 @@ class EditorWindow(QMainWindow):
                         slices = _wrap_splits(nxt.text, cpl)
                         tp_pos = [(c, transpose_chord(n, song.transpose)) for c, n in line.chord_positions] if song.transpose else line.chord_positions
                         for i, (s0, s1) in enumerate(slices):
-                            chord_chunk = _rebuild_chord_text(line.chord_positions, s0, s1)
+                            c_end = chord_slice_end(slices, i)
+                            chord_chunk = _rebuild_chord_text(line.chord_positions, s0, c_end)
                             lyric_chunk = nxt.text[s0:s1]
                             is_cont = (i > 0)
                             # Bloc accord (seulement s'il y a des accords sur cette tranche)
                             if chord_chunk:
-                                display_chunk = _rebuild_chord_text(tp_pos, s0, s1) if song.transpose else chord_chunk
+                                display_chunk = _rebuild_chord_text(tp_pos, s0, c_end) if song.transpose else chord_chunk
                                 self._ins(cursor, display_chunk, song.chord_color, song.font_chords,
                                           bd=_BD(is_chord=True,
                                                  is_split=is_cont,
@@ -773,6 +821,7 @@ class EditorWindow(QMainWindow):
         if song.tags:
             btn_rm = QPushButton("✕")
             btn_rm.setFixedSize(26, 26)
+            btn_rm.setProperty("shape", "icon")
             btn_rm.setToolTip("Retirer le tag")
             btn_rm.clicked.connect(self._remove_tag)
             self._tag_zone.addWidget(btn_rm)
@@ -1013,6 +1062,8 @@ class EditorWindow(QMainWindow):
         s = self._song
         p = self._panel
         lines = [f"Titre: {p.titre() or s.title}"]
+        if s.notes:
+            lines.append(f"Notes: {s.notes}")
         if p.transpose():
             lines.append(f"Transposition: {p.transpose()}")
         lines += [
@@ -1112,7 +1163,7 @@ class EditorWindow(QMainWindow):
         self._btn_save.setEnabled(bool(self._current_path))
         name = os.path.basename(self._current_path) if self._current_path else ""
         dot  = " •" if v and name else ""
-        self.setWindowTitle(f"Prompt-Live — Éditeur{('  —  ' + name + dot) if name else ''}")
+        self.setWindowTitle(f"PromptingLive — Éditeur{('  —  ' + name + dot) if name else ''}")
 
     def _set_status(self, msg: str):
         self._lbl_status.setText(msg)
@@ -1135,7 +1186,7 @@ class EditorWindow(QMainWindow):
             QMessageBox.StandardButton.Cancel,
         )
         if reply == QMessageBox.StandardButton.Save:
-            self._save(); return True
+            return self._save()
         return reply == QMessageBox.StandardButton.Discard
 
     def closeEvent(self, event):
