@@ -347,6 +347,6 @@ def load_songs(directory: str) -> "list[Song]":
         try:
             songs.append(parse_prompt(path))
         except Exception as e:
-            print(f"[Prompt-Live] Erreur '{filename}': {e}", file=sys.stderr)
+            print(f"[PromptingLive] Erreur '{filename}': {e}", file=sys.stderr)
     songs.sort(key=lambda s: s.order)
     return songs

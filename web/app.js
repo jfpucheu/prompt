@@ -1,4 +1,4 @@
-// Prompt-Live — client iPad / navigateur.
+// PromptingLive — client iPad / navigateur.
 // Reçoit l'état du prompteur en Server-Sent Events (/events) et envoie les
 // commandes en POST JSON (/cmd). Aucun gestionnaire en ligne : la page est
 // servie avec une CSP « script-src 'self' ».

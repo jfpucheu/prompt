@@ -69,7 +69,7 @@ jobs:
 
       - name: Build app (macOS)
         if: matrix.platform == 'macos'
-        run: .venv/bin/pyinstaller prompt-live.spec --clean --noconfirm
+        run: .venv/bin/pyinstaller promptinglive.spec --clean --noconfirm
 
       - name: Check signing configuration
         id: signing
@@ -104,7 +104,7 @@ jobs:
           codesign --force --options runtime --deep \
             --entitlements entitlements.plist \
             --sign "$MACOS_IDENTITY" \
-            dist/Prompt-Live.app
+            dist/PromptingLive.app
 
       - name: Notarize app
         if: matrix.platform == 'macos' && steps.signing.outputs.has_notary == 'true'
@@ -113,27 +113,27 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          ditto -c -k --keepParent dist/Prompt-Live.app Prompt-Live-notarize.zip
-          xcrun notarytool submit Prompt-Live-notarize.zip \
+          ditto -c -k --keepParent dist/PromptingLive.app PromptingLive-notarize.zip
+          xcrun notarytool submit PromptingLive-notarize.zip \
             --apple-id "$APPLE_ID" \
             --password "$APPLE_APP_PASSWORD" \
             --team-id "$APPLE_TEAM_ID" \
             --wait
-          xcrun stapler staple dist/Prompt-Live.app
-          rm Prompt-Live-notarize.zip
+          xcrun stapler staple dist/PromptingLive.app
+          rm PromptingLive-notarize.zip
 
       - name: Zip app (macOS)
         if: matrix.platform == 'macos'
         run: |
           cd dist
-          ditto -c -k --keepParent Prompt-Live.app "../Prompt-Live-apple-${{ matrix.arch }}.zip"
+          ditto -c -k --keepParent PromptingLive.app "../PromptingLive-apple-${{ matrix.arch }}.zip"
 
       - name: Upload artifact (macOS)
         if: matrix.platform == 'macos'
         uses: actions/upload-artifact@v4
         with:
-          name: Prompt-Live-apple-${{ matrix.arch }}
-          path: Prompt-Live-apple-${{ matrix.arch }}.zip
+          name: PromptingLive-apple-${{ matrix.arch }}
+          path: PromptingLive-apple-${{ matrix.arch }}.zip
 
       # ── Windows ────────────────────────────────────────────────────────────────
 
@@ -149,24 +149,24 @@ jobs:
         run: |
           .venv\Scripts\python -c "
           from PIL import Image
-          img = Image.open('logo/prompt-live.icns')
-          img.save('logo/prompt-live.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          img = Image.open('logo/promptinglive.icns')
+          img.save('logo/promptinglive.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
           "
 
       - name: Build app (Windows)
         if: matrix.platform == 'windows'
-        run: .venv\Scripts\pyinstaller prompt-live.spec --clean --noconfirm
+        run: .venv\Scripts\pyinstaller promptinglive.spec --clean --noconfirm
 
       - name: Zip app (Windows)
         if: matrix.platform == 'windows'
-        run: Compress-Archive -Path dist\Prompt-Live -DestinationPath Prompt-Live-windows-x64.zip
+        run: Compress-Archive -Path dist\PromptingLive -DestinationPath PromptingLive-windows-x64.zip
 
       - name: Upload artifact (Windows)
         if: matrix.platform == 'windows'
         uses: actions/upload-artifact@v4
         with:
-          name: Prompt-Live-windows-x64
-          path: Prompt-Live-windows-x64.zip
+          name: PromptingLive-windows-x64
+          path: PromptingLive-windows-x64.zip
 
   release:
     needs: [test, build]
@@ -183,9 +183,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Prompt-Live ${{ github.ref_name }}
+          name: PromptingLive ${{ github.ref_name }}
           generate_release_notes: true
           files: |
-            Prompt-Live-apple-intel/Prompt-Live-apple-intel.zip
-            Prompt-Live-apple-silicon/Prompt-Live-apple-silicon.zip
-            Prompt-Live-windows-x64/Prompt-Live-windows-x64.zip
+            PromptingLive-apple-intel/PromptingLive-apple-intel.zip
+            PromptingLive-apple-silicon/PromptingLive-apple-silicon.zip
+            PromptingLive-windows-x64/PromptingLive-windows-x64.zip

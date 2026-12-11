@@ -3,9 +3,9 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
-echo "→ Build Prompt-Live.app"
+echo "→ Build PromptingLive.app"
 .venv/bin/pip install --quiet pyinstaller
-.venv/bin/pyinstaller prompt-live.spec --clean --noconfirm
+.venv/bin/pyinstaller promptinglive.spec --clean --noconfirm
 
 echo ""
-echo "✓ App générée : dist/Prompt-Live.app"
+echo "✓ App générée : dist/PromptingLive.app"

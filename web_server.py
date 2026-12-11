@@ -1,7 +1,7 @@
 """
 Serveur HTTP léger pour diffuser le prompteur sur un appareil distant (iPad…).
 Utilise Server-Sent Events (SSE). Stdlib uniquement ; zeroconf est optionnel
-et annonce le nom prompt-live.local via mDNS.
+et annonce le nom promptinglive.local via mDNS.
 
 Modèle de menace : le serveur écoute sur le réseau local (Wi-Fi de salle,
 partage de connexion…). Il doit résister :
@@ -32,7 +32,10 @@ except ImportError:
 
 
 DEFAULT_PORT = 8765
-MDNS_HOST = "prompt-live.local"
+MDNS_HOST = "promptinglive.local"
+# Ancien nom (avant le renommage en PromptingLive) : toujours annoncé pour que
+# les iPad déjà configurés sur http://prompt-live.local:8765 continuent de marcher.
+LEGACY_MDNS_HOST = "prompt-live.local"
 
 MAX_BODY_BYTES = 4096        # une commande fait quelques dizaines d'octets
 MAX_SSE_CLIENTS = 32         # chaque client SSE occupe un thread
@@ -46,8 +49,8 @@ _CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'
         "manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 _MANIFEST = json.dumps({
-    "name": "Prompt-Live",
-    "short_name": "Prompt-Live",
+    "name": "PromptingLive",
+    "short_name": "PromptingLive",
     "display": "fullscreen",
     "background_color": "#000000",
     "theme_color": "#000000",
@@ -93,7 +96,7 @@ def _local_ip() -> str:
 
 
 def _local_names() -> set:
-    names = {"localhost", MDNS_HOST}
+    names = {"localhost", MDNS_HOST, LEGACY_MDNS_HOST}
     host = socket.gethostname().lower().rstrip(".")
     if host:
         short = host[:-6] if host.endswith(".local") else host
@@ -179,7 +182,7 @@ class PromptWebServer:
         self._autoscroll: bool = False
         self._commands: deque = deque(maxlen=MAX_PENDING_COMMANDS)
         self._zeroconf = None
-        self._mdns_info = None
+        self._mdns_infos: list = []
         self._assets = _load_assets()
         self._local_names = _local_names()
 
@@ -189,13 +192,13 @@ class PromptWebServer:
         """Démarre le serveur ; retourne l'URL locale (ex. http://192.168.1.5:8765)."""
         self._server = _ThreadingHTTPServer(("", self._port), self._make_handler())
         threading.Thread(target=self._server.serve_forever, daemon=True,
-                         name="prompt-live-http").start()
+                         name="promptinglive-http").start()
         self._start_mdns()
         return f"http://{_local_ip()}:{self._port}"
 
     def mdns_url(self) -> "str | None":
         """Retourne l'URL mDNS si l'annonce .local est active, sinon None."""
-        if self._zeroconf and self._mdns_info:
+        if self._zeroconf and self._mdns_infos:
             return f"http://{MDNS_HOST}:{self._port}"
         return None
 
@@ -261,29 +264,38 @@ class PromptWebServer:
             return
         try:
             self._zeroconf = _Zeroconf()
-            self._mdns_info = ServiceInfo(
+        except Exception as e:
+            print(f"[PromptingLive] mDNS indisponible : {e}", file=sys.stderr)
+            self._zeroconf = None
+            return
+        address = socket.inet_aton(_local_ip())
+        for instance, host in (("PromptingLive", MDNS_HOST), ("Prompt-Live", LEGACY_MDNS_HOST)):
+            info = ServiceInfo(
                 "_http._tcp.local.",
-                "Prompt-Live._http._tcp.local.",
-                addresses=[socket.inet_aton(_local_ip())],
+                f"{instance}._http._tcp.local.",
+                addresses=[address],
                 port=self._port,
                 properties={"path": "/"},
-                server=MDNS_HOST + ".",
+                server=host + ".",
             )
-            self._zeroconf.register_service(self._mdns_info)
-        except Exception as e:
-            print(f"[Prompt-Live] mDNS indisponible : {e}", file=sys.stderr)
+            try:
+                self._zeroconf.register_service(info)
+                self._mdns_infos.append(info)
+            except Exception as e:
+                print(f"[PromptingLive] mDNS {host} indisponible : {e}", file=sys.stderr)
+        if not self._mdns_infos:
             self._stop_mdns()
 
     def _stop_mdns(self):
         if self._zeroconf:
             try:
-                if self._mdns_info:
-                    self._zeroconf.unregister_service(self._mdns_info)
+                for info in self._mdns_infos:
+                    self._zeroconf.unregister_service(info)
                 self._zeroconf.close()
             except Exception:
                 pass
         self._zeroconf = None
-        self._mdns_info = None
+        self._mdns_infos = []
 
     # ── Interne ──────────────────────────────────────────────────────────────
 
@@ -327,7 +339,7 @@ class PromptWebServer:
         srv = self
 
         class _H(BaseHTTPRequestHandler):
-            server_version = "Prompt-Live"
+            server_version = "PromptingLive"
             sys_version = ""
             timeout = REQUEST_TIMEOUT_S
 

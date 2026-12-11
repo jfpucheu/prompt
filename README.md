@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="logo/prompt-live.svg" width="120" alt="Prompt-Live logo"/>
+  <img src="logo/promptinglive.svg" width="120" alt="PromptingLive logo"/>
 </p>
 
-<h1 align="center">Prompt-Live</h1>
+<h1 align="center">PromptingLive</h1>
 <p align="center"><em>Prompteur musical pour groupes live — paroles & accords sur grand écran</em></p>
 
 <p align="center">
@@ -10,11 +10,11 @@
   <img src="https://img.shields.io/badge/platform-Windows-0078d4?logo=windows"/>
   <img src="https://img.shields.io/badge/python-3.12+-blue?logo=python"/>
   <img src="https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-orange"/>
-  <img src="https://github.com/jfpucheu/prompt-live/actions/workflows/pr-build.yml/badge.svg" alt="CI"/>
+  <img src="https://github.com/jfpucheu/promptinglive/actions/workflows/pr-build.yml/badge.svg" alt="CI"/>
 </p>
 
 <p align="center">
-  <a href="https://jfpucheu.github.io/prompt-live/">🌐 Site web — jfpucheu.github.io/prompt-live</a>
+  <a href="https://jfpucheu.github.io/promptinglive/">🌐 Site web — jfpucheu.github.io/promptinglive</a>
 </p>
 
 ---
@@ -29,7 +29,7 @@
 
 ## Présentation
 
-Prompt-Live est une application **macOS et Windows** pour afficher paroles et accords en temps réel sur scène. Elle est pensée pour les groupes avec plusieurs chanteurs : chaque interprète peut être coloré différemment, les accords sont affichés au-dessus des paroles, et tout défile en douceur depuis la table de régie.
+PromptingLive est une application **macOS et Windows** pour afficher paroles et accords en temps réel sur scène. Elle est pensée pour les groupes avec plusieurs chanteurs : chaque interprète peut être coloré différemment, les accords sont affichés au-dessus des paroles, et tout défile en douceur depuis la table de régie.
 
 **Fonctionnalités principales**
 
@@ -52,8 +52,8 @@ Python **3.10 ou plus récent** est requis (3.12 recommandé, comme la CI). Le P
 
 **macOS**
 ```bash
-git clone https://github.com/jfpucheu/prompt-live.git
-cd prompt-live
+git clone https://github.com/jfpucheu/promptinglive.git
+cd promptinglive
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -62,8 +62,8 @@ pip install -r requirements.txt
 
 **Windows**
 ```powershell
-git clone https://github.com/jfpucheu/prompt-live.git
-cd prompt-live
+git clone https://github.com/jfpucheu/promptinglive.git
+cd promptinglive
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -74,23 +74,23 @@ python main.py
 
 ## Télécharger l'application
 
-Rendez-vous sur la page [**Releases**](https://github.com/jfpucheu/prompt-live/releases) pour télécharger la dernière version compilée :
+Rendez-vous sur la page [**Releases**](https://github.com/jfpucheu/promptinglive/releases) pour télécharger la dernière version compilée :
 
 | Plateforme | Fichier |
 |-----------|---------|
-| macOS Intel (x86_64) | `Prompt-Live-apple-intel.zip` |
-| macOS Apple Silicon (M1/M2/M3) | `Prompt-Live-apple-silicon.zip` |
-| Windows 10/11 (x64) | `Prompt-Live-windows-x64.zip` |
+| macOS Intel (x86_64) | `PromptingLive-apple-intel.zip` |
+| macOS Apple Silicon (M1/M2/M3) | `PromptingLive-apple-silicon.zip` |
+| Windows 10/11 (x64) | `PromptingLive-windows-x64.zip` |
 
-**macOS** — Dézipper et glisser `Prompt-Live.app` dans votre dossier Applications.
+**macOS** — Dézipper et glisser `PromptingLive.app` dans votre dossier Applications.
 
 > **Sécurité macOS** : l'application n'est pas notarisée Apple. Au premier lancement, macOS peut bloquer silencieusement son démarrage. Ouvrir un Terminal et lancer :
 > ```bash
-> xattr -dr com.apple.quarantine /Applications/Prompt-Live.app
+> xattr -dr com.apple.quarantine /Applications/PromptingLive.app
 > ```
 > Puis lancer l'app normalement.
 
-**Windows** — Dézipper `Prompt-Live-windows-x64.zip` dans le dossier de votre choix et lancer `Prompt-Live.exe`.
+**Windows** — Dézipper `PromptingLive-windows-x64.zip` dans le dossier de votre choix et lancer `PromptingLive.exe`.
 
 > **Sécurité Windows** : SmartScreen peut afficher un avertissement au premier lancement ("Windows a protégé votre ordinateur"). Cliquer sur **Informations complémentaires** puis **Exécuter quand même**.
 
@@ -167,7 +167,7 @@ Préfixer les fichiers par un numéro pour définir l'ordre :
 
 ### Lancer un concert
 
-1. Ouvrir Prompt-Live et sélectionner le dossier de chansons
+1. Ouvrir PromptingLive et sélectionner le dossier de chansons
 2. Brancher le retro-projecteur / TV scène — il s'affiche automatiquement en plein écran
 3. Utiliser la fenêtre de contrôle pour naviguer et régler la vitesse
 4. Appuyer sur **Prompter** pour démarrer
@@ -218,14 +218,14 @@ python logo/make_icns.py
 
 # Compiler l'application
 ./build.sh
-# → dist/Prompt-Live.app
+# → dist/PromptingLive.app
 ```
 
 **Windows**
 ```powershell
 .venv\Scripts\pip install pyinstaller pillow
-.venv\Scripts\pyinstaller prompt-live.spec --clean --noconfirm
-# → dist\Prompt-Live\Prompt-Live.exe
+.venv\Scripts\pyinstaller promptinglive.spec --clean --noconfirm
+# → dist\PromptingLive\PromptingLive.exe
 ```
 
 La CI GitHub Actions exécute les tests puis produit automatiquement les binaires macOS (Intel + Apple Silicon) et Windows lors d'un push de tag `v*` :
@@ -242,7 +242,7 @@ git push origin v1.0.0
 **L'app ne démarre pas (aucun message, aucune fenêtre) — macOS**
 > macOS bloque silencieusement les apps téléchargées non notarisées. Ouvrir un Terminal et lancer :
 > ```bash
-> xattr -dr com.apple.quarantine /Applications/Prompt-Live.app
+> xattr -dr com.apple.quarantine /Applications/PromptingLive.app
 > ```
 > Puis relancer l'app normalement.
 
@@ -250,10 +250,10 @@ git push origin v1.0.0
 > Cliquer sur **Informations complémentaires** dans la fenêtre d'avertissement, puis **Exécuter quand même**. Cette alerte apparaît uniquement au premier lancement sur les exécutables non signés.
 
 **macOS bloque l'ouverture de l'app ("développeur non identifié")**
-> Faire clic droit → **Ouvrir** sur `Prompt-Live.app`. Confirmer dans la boîte de dialogue. À faire une seule fois.
+> Faire clic droit → **Ouvrir** sur `PromptingLive.app`. Confirmer dans la boîte de dialogue. À faire une seule fois.
 
 **L'écran externe ne s'affiche pas en plein écran**
-> Vérifier que l'écran externe est bien détecté par macOS (Réglages Système → Écrans). Prompt-Live utilise automatiquement le deuxième écran au lancement du mode prompteur. Si branché après le démarrage, relancer le mode prompteur.
+> Vérifier que l'écran externe est bien détecté par macOS (Réglages Système → Écrans). PromptingLive utilise automatiquement le deuxième écran au lancement du mode prompteur. Si branché après le démarrage, relancer le mode prompteur.
 
 **L'iPad ne se connecte pas**
 > - Vérifier que l'ordinateur et l'iPad sont sur le **même réseau Wi-Fi**
@@ -274,7 +274,7 @@ git push origin v1.0.0
 > Fermer la fenêtre de contrôle (croix rouge). Toutes les fenêtres et le serveur web se ferment ensemble. Si l'app reste en fond, forcer la fermeture avec `Cmd+Q`.
 
 **Modifier un fichier `.prompt` depuis un éditeur externe**
-> Prompt-Live surveille le dossier automatiquement. Toute modification enregistrée dans un éditeur externe est rechargée en direct sans redémarrer l'app.
+> PromptingLive surveille le dossier automatiquement. Toute modification enregistrée dans un éditeur externe est rechargée en direct sans redémarrer l'app.
 
 ---
 

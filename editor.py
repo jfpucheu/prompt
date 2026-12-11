@@ -389,7 +389,7 @@ class EditorWindow(QMainWindow):
         self._modified     = False
         self._song         = None
 
-        self.setWindowTitle("Prompt-Live — Éditeur")
+        self.setWindowTitle("PromptingLive — Éditeur")
         self.setStyleSheet(theme.STYLESHEET)
         self.setMinimumSize(1200, 800)
         self.resize(1400, 900)
@@ -1152,7 +1152,7 @@ class EditorWindow(QMainWindow):
         self._btn_save.setEnabled(bool(self._current_path))
         name = os.path.basename(self._current_path) if self._current_path else ""
         dot  = " •" if v and name else ""
-        self.setWindowTitle(f"Prompt-Live — Éditeur{('  —  ' + name + dot) if name else ''}")
+        self.setWindowTitle(f"PromptingLive — Éditeur{('  —  ' + name + dot) if name else ''}")
 
     def _set_status(self, msg: str):
         self._lbl_status.setText(msg)

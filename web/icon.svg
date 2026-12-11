@@ -48,12 +48,12 @@
   <!-- Line 0 (just above current, lyrics) -->
   <rect x="190" y="420" width="640" height="13" rx="6.5" fill="white" fill-opacity="0.28"/>
 
-  <!-- === CURRENT LINE === prompt-live text -->
+  <!-- === CURRENT LINE === promptinglive text -->
   <text x="512" y="516"
         font-family="Helvetica,Arial,sans-serif"
         font-size="72" font-weight="800"
         text-anchor="middle" letter-spacing="4"
-        fill="url(#accent)" filter="url(#line_glow)">prompt-live</text>
+        fill="url(#accent)" filter="url(#line_glow)">promptinglive</text>
 
   <!-- Line +1 (just below) -->
   <rect x="190" y="538" width="560" height="13" rx="6.5" fill="white" fill-opacity="0.22"/>

@@ -6,7 +6,7 @@ Diffuse également en temps réel sur iPad/navigateur via un serveur SSE local.
 ## Lancer l'application
 
 ```bash
-cd /Users/jeff/Developpement/prompt-live
+cd /Users/jeff/Developpement/promptinglive
 ./run.sh                       # ou .venv/bin/python main.py
 QT_QPA_PLATFORM=offscreen .venv/bin/python test_suite.py   # tests (Qt hors écran)
 ```
@@ -96,7 +96,7 @@ Points importants :
 - Lignes d'accords détectées automatiquement si tous les tokens matchent `[A-G][#b]?...`
 - Les espaces dans les lignes d'accords doivent être calibrés en **Courier New** — c'est la seule police qui garantit l'alignement avec le rendu
 
-## Réglages persistants (`QSettings "Prompt-Live"/"Prompt-Live"`)
+## Réglages persistants (`QSettings "PromptingLive"/"PromptingLive"`)
 
 | Clé | Valeur |
 |-----|--------|

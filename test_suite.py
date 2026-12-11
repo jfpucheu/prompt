@@ -290,12 +290,12 @@ class TestWebServer(unittest.TestCase):
         with urllib.request.urlopen(self.url + "/") as r:
             body = r.read().decode()
         self.assertIn("<!DOCTYPE html>", body)
-        self.assertIn("Prompt-Live", body)
+        self.assertIn("PromptingLive", body)
 
     def test_manifest_served(self):
         with urllib.request.urlopen(self.url + "/manifest.json") as r:
             data = json.loads(r.read())
-        self.assertEqual(data["name"], "Prompt-Live")
+        self.assertEqual(data["name"], "PromptingLive")
 
     def test_404(self):
         import urllib.error
@@ -663,9 +663,9 @@ class TestWebSecurityHelpers(unittest.TestCase):
 
     def test_host_is_allowed(self):
         from web_server import host_is_allowed as h
-        names = {"localhost", "prompt-live.local"}
+        names = {"localhost", "promptinglive.local", "prompt-live.local"}
         for ok in ("192.168.1.5:8765", "127.0.0.1", "[::1]:8765", "localhost:8765",
-                   "prompt-live.local:8765", "PROMPT-LIVE.LOCAL", None):
+                   "promptinglive.local:8765", "PROMPTINGLIVE.LOCAL", "prompt-live.local:8765", None):
             self.assertTrue(h(ok, names), ok)
         for bad in ("evil.example.com:8765", "attacker.test", "192.168.1.5.nip.io:8765"):
             self.assertFalse(h(bad, names), bad)

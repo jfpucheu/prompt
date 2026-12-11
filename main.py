@@ -1,5 +1,5 @@
 """
-Prompt-Live — Prompteur musical pour groupes live.
+PromptingLive — Prompteur musical pour groupes live.
 Affiche paroles et accords depuis des fichiers .prompt numérotés.
 Écran externe si branché, sinon plein écran sur l'écran principal.
 """
@@ -49,7 +49,7 @@ def _install_excepthook():
     en plein concert.
     """
     def hook(exc_type, exc, tb):
-        sys.stderr.write("[Prompt-Live] Erreur inattendue :\n")
+        sys.stderr.write("[PromptingLive] Erreur inattendue :\n")
         traceback.print_exception(exc_type, exc, tb)
     sys.excepthook = hook
 
@@ -60,8 +60,8 @@ _LANG = "fr"
 
 _TR = {
     "fr": {
-        "ctrl_title":     "Prompt-Live — Contrôle",
-        "app_title":      "Prompt-Live  —  Prompteur musical",
+        "ctrl_title":     "PromptingLive — Contrôle",
+        "app_title":      "PromptingLive  —  Prompteur musical",
         "no_dir":         "Aucun répertoire sélectionné",
         "browse":         "Choisir…",
         "reload":         "↺  Recharger",
@@ -102,8 +102,8 @@ _TR = {
         "settings_clock":   "HORLOGE",
     },
     "en": {
-        "ctrl_title":     "Prompt-Live — Control",
-        "app_title":      "Prompt-Live  —  Live Prompter",
+        "ctrl_title":     "PromptingLive — Control",
+        "app_title":      "PromptingLive  —  Live Prompter",
         "no_dir":         "No directory selected",
         "browse":         "Browse…",
         "reload":         "↺  Reload",
@@ -175,7 +175,24 @@ import theme
 
 
 def _settings() -> QSettings:
-    return QSettings("Prompt-Live", "Prompt-Live")
+    return QSettings("PromptingLive", "PromptingLive")
+
+
+def _migrate_legacy_settings():
+    """Reprend les réglages enregistrés sous l'ancien nom « Prompt-Live ».
+
+    Appelé une fois au démarrage : sans ça, les utilisateurs des versions
+    précédentes perdraient leur dossier de chansons, police, pédale, etc.
+    """
+    new = _settings()
+    if new.value("migrated_from_prompt_live", False, type=bool):
+        return
+    old = QSettings("Prompt-Live", "Prompt-Live")
+    for key in old.allKeys():
+        if not new.contains(key):
+            new.setValue(key, old.value(key))
+    new.setValue("migrated_from_prompt_live", True)
+    new.sync()
 
 
 def _setting_int(settings: QSettings, key: str, default: int, lo: int, hi: int) -> int:
@@ -482,7 +499,7 @@ class PrompterWindow(QMainWindow):
         self._resize_timer.timeout.connect(self._redisplay)
 
 
-        self.setWindowTitle("Prompt-Live")
+        self.setWindowTitle("PromptingLive")
         self.setStyleSheet("background-color: black;")
 
         root = QWidget()
@@ -696,7 +713,7 @@ class PrompterWindow(QMainWindow):
             self.songs[self.current_index] = parse_prompt(song.file_path)
         except Exception as e:
             # Fichier en cours d'écriture ou invalide : on garde l'affichage actuel.
-            print(f"[Prompt-Live] Rechargement impossible : {e}", file=sys.stderr)
+            print(f"[PromptingLive] Rechargement impossible : {e}", file=sys.stderr)
             return
         pos = self.view.verticalScrollBar().value()
         self._display(self.current_index)
@@ -1411,8 +1428,9 @@ class ControlWindow(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Prompt-Live")
-    app.setOrganizationName("Prompt-Live")
+    app.setApplicationName("PromptingLive")
+    app.setOrganizationName("PromptingLive")
+    _migrate_legacy_settings()
     _install_excepthook()
 
     _load_bundled_fonts()
