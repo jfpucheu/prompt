@@ -534,6 +534,15 @@ class TestParserHardening(unittest.TestCase):
         self.assertEqual(line.chord_positions, [(0, "Am"), (4, "G")])
 
 
+class TestSongSpeed(unittest.TestCase):
+
+    def test_speed_parsed_and_clamped(self):
+        self.assertEqual(parse_prompt_text("Vitesse: 4\n\n[V]\nla\n").speed, 4)
+        self.assertEqual(parse_prompt_text("Vitesse: 99\n\n[V]\nla\n").speed, 10)
+        self.assertIsNone(parse_prompt_text("Vitesse: vite\n\n[V]\nla\n").speed)
+        self.assertIsNone(parse_prompt_text("[V]\nla\n").speed)
+
+
 # ─── Rendu : alignement, échappement, découpage ───────────────────────────────
 
 class TestRendererCore(unittest.TestCase):

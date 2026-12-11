@@ -19,7 +19,8 @@
     noSongs: 'No songs loaded', modeQuestion: 'How will you use this screen?',
     follower: 'Follower', followerDesc: 'Shows the text, in sync with the Mac',
     commands: 'Remote', commandsDesc: 'Shows the text and controls the prompter',
-    modeHint: 'Long-press the connection light to change mode',
+    modeHint: 'Use the Mode button, bottom right, to switch at any time',
+    changeMode: 'Change mode', modeFollower: 'Follower', modeCommands: 'Remote',
     close: 'Close', prev: 'Previous song', up: 'Scroll up', auto: 'Auto-scroll',
     down: 'Scroll down', next: 'Next song', setlist: 'Setlist', dismiss: "Don't show again",
     pwaHint: 'Tap <strong>Share</strong> then <strong>“Add to Home Screen”</strong> to run the prompter full screen.',
@@ -28,7 +29,8 @@
     noSongs: 'Aucune chanson chargée', modeQuestion: 'Comment utiliser cet écran ?',
     follower: 'Suiveur', followerDesc: 'Affiche le texte, synchronisé avec le Mac',
     commands: 'Commandes', commandsDesc: 'Affiche le texte et pilote le prompteur',
-    modeHint: 'Appui long sur le voyant de connexion pour changer de mode',
+    modeHint: 'Le bouton Mode, en bas à droite, permet de changer à tout moment',
+    changeMode: 'Changer de mode', modeFollower: 'Suiveur', modeCommands: 'Commandes',
     close: 'Fermer', prev: 'Chanson précédente', up: 'Remonter', auto: 'Défilement automatique',
     down: 'Descendre', next: 'Chanson suivante', setlist: 'Setlist', dismiss: 'Ne plus afficher',
     pwaHint: 'Touchez <strong>Partager</strong> puis <strong>« Sur l’écran d’accueil »</strong> pour afficher le prompteur en plein écran.',
@@ -54,8 +56,10 @@
   const MODE_KEY = 'pl-mode';
   const isCommands = () => localStorage.getItem(MODE_KEY) === 'commands';
 
+  const modeBtn = $('#btn-mode');
   function applyMode(mode) {
     document.body.classList.toggle('follower', mode !== 'commands');
+    modeBtn.textContent = mode === 'commands' ? T.modeCommands : T.modeFollower;
   }
   function setMode(mode) {
     localStorage.setItem(MODE_KEY, mode);
@@ -65,17 +69,9 @@
   modeOverlay.querySelectorAll('[data-mode]').forEach((btn) =>
     btn.addEventListener('click', () => setMode(btn.dataset.mode)));
 
-  const savedMode = localStorage.getItem(MODE_KEY);
-  if (savedMode) applyMode(savedMode);
-  else modeOverlay.classList.add('open');
-
-  // Appui long (doigt ou souris) sur le voyant pour rouvrir le choix du mode.
-  let longPress = null;
-  statusEl.addEventListener('pointerdown', () => {
-    longPress = setTimeout(() => modeOverlay.classList.add('open'), 800);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
-    statusEl.addEventListener(ev, () => { clearTimeout(longPress); longPress = null; }));
+  // Suiveur par défaut : l'écran affiche directement le texte, sans question.
+  applyMode(localStorage.getItem(MODE_KEY) === 'commands' ? 'commands' : 'follower');
+  modeBtn.addEventListener('click', () => modeOverlay.classList.add('open'));
 
   // ── Plein écran / bannière iOS ──────────────────────────────────────────
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -100,14 +96,24 @@
 
   // ── Anti-veille ─────────────────────────────────────────────────────────
   // 1) API Wake Lock (contexte sécurisé seulement) ; 2) vidéo muette d'un canvas,
-  // qui marche en HTTP mais exige un geste utilisateur sur iOS.
+  // qui marche en HTTP mais exige un geste utilisateur sur iOS. iOS met parfois
+  // la vidéo en pause sans prévenir : on la relance toutes les 25 s et à chaque toucher.
   let wakeVideo = null;
+  let wakeTimer = null;
+  function keepVideoAlive() {
+    clearTimeout(wakeTimer);
+    if (wakeVideo && wakeVideo.paused) wakeVideo.play().catch(() => {});
+    wakeTimer = setTimeout(keepVideoAlive, 25000);
+  }
   async function requestWakeLock() {
     if (!('wakeLock' in navigator)) return;
     try { await navigator.wakeLock.request('screen'); } catch (_) { /* refus : méthode 2 */ }
   }
   function startVideoWakeLock() {
-    if (wakeVideo) return;
+    if (wakeVideo) {
+      if (wakeVideo.paused) wakeVideo.play().catch(() => {});
+      return;
+    }
     try {
       const c = document.createElement('canvas');
       c.width = 1; c.height = 1;
@@ -120,14 +126,15 @@
       wakeVideo.style.cssText = 'position:fixed;top:-1px;left:-1px;width:1px;height:1px;opacity:.01;';
       document.body.appendChild(wakeVideo);
       wakeVideo.play().catch(() => {});
+      keepVideoAlive();
     } catch (_) { /* navigateur sans captureStream */ }
   }
   requestWakeLock();
-  document.addEventListener('pointerdown', () => { requestWakeLock(); startVideoWakeLock(); }, { once: true });
+  document.addEventListener('pointerdown', () => { requestWakeLock(); startVideoWakeLock(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     requestWakeLock();
-    if (wakeVideo && wakeVideo.paused) wakeVideo.play().catch(() => {});
+    startVideoWakeLock();
   });
 
   // ── Affichage ───────────────────────────────────────────────────────────

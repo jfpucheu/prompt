@@ -29,6 +29,8 @@ FONT_SIZE_MIN = 8
 FONT_SIZE_MAX = 300
 TRANSPOSE_MIN = -24
 TRANSPOSE_MAX = 24
+SPEED_MIN = 1
+SPEED_MAX = 10
 
 # Au-delà, le fichier n'est pas une chanson : on refuse de le charger en mémoire.
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -142,6 +144,7 @@ class Song:
     section_color:  str  = DEFAULT_SECTION_COLOR
     show_chords:    bool = True
     transpose:      int  = 0
+    speed:          Optional[int] = None  # 1–10, None = vitesse globale (clé : Vitesse:)
 
 
 # [Label]  ou  [Label]@Tag
@@ -178,6 +181,7 @@ def _parse_lines(lines: list, file_path: str) -> Song:
     section_color = DEFAULT_SECTION_COLOR
     show_chords   = True
     transpose     = 0
+    speed         = None
 
     # ── En-tête ───────────────────────────────────────────────────────────────
     i = 0
@@ -207,6 +211,8 @@ def _parse_lines(lines: list, file_path: str) -> Song:
             show_chords = val not in ("non", "no", "false", "0")
         elif sl.startswith("transposition:"):
             transpose = _clamp_int(stripped.split(":", 1)[1], TRANSPOSE_MIN, TRANSPOSE_MAX, transpose)
+        elif sl.startswith("vitesse:"):
+            speed = _clamp_int(stripped.split(":", 1)[1], SPEED_MIN, SPEED_MAX, speed or 0) or None
         elif sl.startswith("couleursection:"):
             section_color = resolve_color(stripped.split(":", 1)[1], DEFAULT_SECTION_COLOR)
         elif sl.startswith("couleuraccords:"):
@@ -294,6 +300,7 @@ def _parse_lines(lines: list, file_path: str) -> Song:
         section_color=section_color,
         show_chords=show_chords,
         transpose=transpose,
+        speed=speed,
     )
 
 

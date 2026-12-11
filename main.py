@@ -214,11 +214,11 @@ def _is_text_input(widget) -> bool:
     return False
 
 
-_SPEED_PX = {1: 60, 2: 100, 3: 160, 4: 240, 5: 340}
+_SPEED_PX = {1: 40, 2: 70, 3: 110, 4: 160, 5: 220, 6: 290, 7: 370, 8: 460, 9: 560, 10: 680}
 _ANIM_MS  = 380
 
-_AUTO_SCROLL_SPEEDS      = {1: 20, 2: 40, 3: 60, 4: 90, 5: 130}  # px/seconde
-_AUTO_SCROLL_INTERVAL_MS = 50
+_AUTO_SCROLL_SPEEDS      = {1: 15, 2: 28, 3: 45, 4: 65, 5: 90, 6: 120, 7: 155, 8: 195, 9: 240, 10: 290}  # px/seconde
+_AUTO_SCROLL_INTERVAL_MS = 16
 
 # ─── Support pédale Bluetooth ─────────────────────────────────────────────────
 # Touches interceptées globalement pour la pédale (configurables ici)
@@ -244,6 +244,7 @@ class _PedalFilter(QObject):
         self._bottom_count = 0  # appuis consécutifs en bas de page
         self._top_count    = 0  # appuis consécutifs en haut de page
         self.debug_cb      = None  # optionnel : callback(key_name: str)
+        self.autoscroll_mode = False  # True quand la case « Défilement auto » est cochée
 
     def _at_bottom(self, view) -> bool:
         sb = view.verticalScrollBar()
@@ -253,12 +254,12 @@ class _PedalFilter(QObject):
         return view.verticalScrollBar().value() <= self.BOTTOM_MARGIN
 
     def eventFilter(self, _obj, event):
-        if event.type() != QEvent.Type.KeyPress or event.isAutoRepeat():
+        if event.type() != QEvent.Type.KeyPress:
             return False
 
         key = event.key()
 
-        if self.debug_cb:
+        if self.debug_cb and not event.isAutoRepeat():
             key_name = QKeySequence(key).toString() or f"0x{key:04X}"
             self.debug_cb(key_name)
 
@@ -281,6 +282,21 @@ class _PedalFilter(QObject):
 
         view = prompters[0].view
 
+        if event.isAutoRepeat():
+            return True  # pédale HID : pas d'auto-repeat utile
+
+        # ── Mode défilement auto : chaque appui démarre / met en pause ────────
+        if self.autoscroll_mode:
+            self._bottom_count = 0
+            self._top_count    = 0
+            if self._at_bottom(view):
+                view.stop_auto_scroll()
+                prompters[0].next_song()
+            else:
+                view.toggle_auto_scroll()
+            return True
+
+        # ── Mode manuel ───────────────────────────────────────────────────────
         if is_down:
             self._top_count = 0
             if self._at_bottom(view):
@@ -300,6 +316,9 @@ class _PedalFilter(QObject):
             if self._top_count >= 2:
                 self._top_count = 0
                 prompters[0].prev_song()
+                # Chanson précédente affichée par la fin (on y revient en remontant)
+                QTimer.singleShot(150, lambda: view.verticalScrollBar().setValue(
+                    view.verticalScrollBar().maximum()))
         else:
             self._top_count = 0
             view._smooth_scroll(-self._scroll_px)
@@ -485,6 +504,7 @@ class PrompterWindow(QMainWindow):
         self._on_autoscroll = on_autoscroll  # callable(active: bool)
         self._scroll_speed  = scroll_speed
         self._font_family   = font_family
+        self._default_autoscroll_speed: int = 3  # remplacée par « Vitesse: » d'une chanson
 
         self._watcher = QFileSystemWatcher()
         self._watcher.fileChanged.connect(self._on_file_changed)
@@ -687,7 +707,9 @@ class PrompterWindow(QMainWindow):
         self.view.set_auto_scroll_active(active)
 
     def set_auto_scroll_speed(self, speed: int):
-        self.view.set_auto_scroll_speed(speed)
+        self._default_autoscroll_speed = speed
+        song = self.songs[self.current_index] if 0 <= self.current_index < len(self.songs) else None
+        self.view.set_auto_scroll_speed(song.speed if song and song.speed is not None else speed)
 
     # ── Affichage ─────────────────────────────────────────────────────────────
 
@@ -751,6 +773,9 @@ class PrompterWindow(QMainWindow):
         html = render_html(song, zoom=self._zoom, show_chords=show_chords,
                            font_family=self._font_family, chars_per_line=cpl)
         self.view.setHtml(html)
+        self.view.set_auto_scroll_speed(
+            song.speed if song.speed is not None else self._default_autoscroll_speed
+        )
         self.view.stop_auto_scroll()
         self.view.verticalScrollBar().setValue(0)
         if self._on_display:
@@ -811,7 +836,7 @@ class ControlWindow(QMainWindow):
         settings = _settings()
         self._last_dir: str = str(settings.value("last_dir", "") or "")
         self._font_family: str = str(settings.value("font_family", _DEFAULT_FONT) or _DEFAULT_FONT)
-        self._scroll_speed: int = _setting_int(settings, "scroll_speed", 3, 1, 5)
+        self._scroll_speed: int = _setting_int(settings, "scroll_speed", 3, 1, 10)
         self._clock_enabled: bool = bool(settings.value("clock_enabled", False, type=bool))
         self._clock_size: int = _setting_int(settings, "clock_size", 20, 8, 120)
         self._autoscroll_speed: int = 3
@@ -820,7 +845,7 @@ class ControlWindow(QMainWindow):
         _LANG = "en" if settings.value("lang", "fr") == "en" else "fr"
 
         pedal_enabled = bool(settings.value("pedal_enabled", True, type=bool))
-        pedal_speed   = _setting_int(settings, "pedal_speed", 3, 1, 5)
+        pedal_speed   = _setting_int(settings, "pedal_speed", 3, 1, 10)
 
         self.setWindowTitle(_t("ctrl_title"))
         self.setMinimumSize(500, 600)
@@ -950,7 +975,7 @@ class ControlWindow(QMainWindow):
             slow = QLabel(_t("slow")); slow.setProperty("role", "muted")
             fast = QLabel(_t("fast")); fast.setProperty("role", "muted")
             slider = QSlider(Qt.Orientation.Horizontal)
-            slider.setRange(1, 5)
+            slider.setRange(1, 10)
             slider.setPageStep(1)
             slider.setValue(value)
             slider.valueChanged.connect(on_change)
@@ -1144,10 +1169,13 @@ class ControlWindow(QMainWindow):
     # ── Auto-scroll ───────────────────────────────────────────────────────────
 
     def _on_autoscroll_toggled(self, checked: bool):
-        # Seul le premier prompteur défile ; les autres le suivent via _on_scroll
-        # (deux défilements indépendants se contrediraient à chaque image).
-        if self._prompters:
-            self._prompters[0].set_auto_scroll_active(checked)   # → _on_autoscroll_state
+        # Case cochée = mode « défilement auto » : la pédale démarre / met en
+        # pause le défilement au lieu de faire défiler par pas.
+        # Seul le premier prompteur défile ; les autres le suivent via _on_scroll.
+        self._pedal_filter.autoscroll_mode = checked
+        if not checked and self._prompters:
+            self._prompters[0].view.stop_auto_scroll()   # → _on_autoscroll_state
+        self._web_server.push_autoscroll(checked and any(p.view._auto_active for p in self._prompters))
 
     def _on_autoscroll_speed_changed(self, value: int):
         self._autoscroll_speed = value
@@ -1382,7 +1410,7 @@ class ControlWindow(QMainWindow):
                                scroll_speed=self._scroll_speed,
                                on_autoscroll=self._on_autoscroll_state if i == 0 else None,
                                on_closed=self._on_prompter_closed)
-            p.view.set_auto_scroll_speed(self._autoscroll_speed)
+            p.set_auto_scroll_speed(self._autoscroll_speed)
             p.set_clock_enabled(self._clock_enabled)
             p.set_clock_size(self._clock_size)
             p.setGeometry(scr.geometry())
@@ -1408,9 +1436,6 @@ class ControlWindow(QMainWindow):
 
     def _stop(self):
         self._close_prompters()
-        self._autoscroll_cb.blockSignals(True)
-        self._autoscroll_cb.setChecked(False)
-        self._autoscroll_cb.blockSignals(False)
         self.btn_stop.setEnabled(False)
         self.btn_launch.setEnabled(bool(self.songs))
         self._web_server.push_setlist([s.title for s in self.songs])

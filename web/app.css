@@ -28,7 +28,7 @@ body {
   overflow-x: hidden;
   padding: calc(28px + var(--safe-t)) 32px calc(var(--bar-h) + 32px + var(--safe-b));
 }
-body.follower { padding-bottom: calc(32px + var(--safe-b)); }
+body.follower { padding-bottom: calc(72px + var(--safe-b)); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
          -webkit-user-select: none; user-select: none; }
@@ -75,12 +75,13 @@ svg .fill { fill: currentColor; stroke: none; }
 /* ── Voyant de connexion ─────────────────────────────────────────────────── */
 #status {
   position: fixed; top: calc(12px + var(--safe-t)); right: 14px; z-index: 250;
+  pointer-events: none;
   display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; border-radius: 999px;
   background: rgba(18,18,20,.85);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   font-size: 13px; color: var(--text-2);
-  -webkit-user-select: none; user-select: none; touch-action: none;
+  -webkit-user-select: none; user-select: none;
   transition: opacity .4s;
 }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
@@ -111,6 +112,19 @@ body.follower #controls { display: none; }
 .ctl-main[aria-pressed="true"] { background: var(--accent); color: #05261a; }
 .ctl-main[aria-pressed="true"] .icon-play { display: none; }
 .ctl-main[aria-pressed="true"] .icon-pause { display: block; }
+
+/* ── Bouton Mode (toujours visible) ───────────────────────────────────────── */
+#btn-mode {
+  position: fixed; right: 14px; z-index: 210;
+  bottom: calc(var(--bar-h) + 12px + var(--safe-b));
+  padding: 8px 14px; border-radius: 999px;
+  background: rgba(18,18,20,.85); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  color: var(--text-2); font-size: 13px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+#btn-mode:active { background: var(--surface-2); color: var(--text); }
+body.follower #btn-mode { bottom: calc(14px + var(--safe-b)); opacity: .6; }
 
 /* ── Overlays ────────────────────────────────────────────────────────────── */
 .overlay {
