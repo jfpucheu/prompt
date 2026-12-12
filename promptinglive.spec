@@ -1,7 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os as _os
+import re as _re
 import sys as _sys
 
 _win = _sys.platform == 'win32'
+
+# Version affichée par macOS (Finder › Lire les informations) : la CI de release
+# passe le tag (« v1.5.0 ») ; les builds locaux et de PR restent en 0.0.0.
+_tag = _os.environ.get('PROMPTINGLIVE_VERSION', '')
+_version = _tag.lstrip('v') if _re.fullmatch(r'v?\d+\.\d+\.\d+', _tag) else '0.0.0'
 
 a = Analysis(
     ['main.py'],
@@ -64,7 +71,8 @@ if not _win:
         bundle_identifier='com.promptlive.app',
         info_plist={
             'NSHighResolutionCapable': True,
-            'CFBundleShortVersionString': '1.1.0',
+            'CFBundleShortVersionString': _version,
+            'CFBundleVersion': _version,
             'LSMinimumSystemVersion': '11.0',
         },
     )

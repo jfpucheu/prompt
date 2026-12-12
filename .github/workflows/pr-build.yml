@@ -33,9 +33,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: self-hosted
+          - os: macos-15-intel
             arch: intel
-            python: python3.12
+            python: python3
             platform: macos
           - os: macos-15
             arch: silicon
@@ -49,21 +49,12 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      # Le runner auto-hébergé est une machine personnelle : jamais de code
-      # venant d'un fork dessus (il s'exécuterait avec ses accès).
-      - name: Refuse fork PRs on self-hosted runner
-        if: matrix.os == 'self-hosted' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "PR depuis un fork : build Intel auto-hébergé ignoré."
-          exit 1
-
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Set up Python (GitHub-hosted only)
-        if: matrix.arch == 'silicon' || matrix.platform == 'windows'
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
