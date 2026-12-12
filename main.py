@@ -879,21 +879,24 @@ class ControlWindow(QMainWindow):
         lay_m.setContentsMargins(4, 14, 4, 4)
         lay_m.setSpacing(10)
 
-        dir_row = QHBoxLayout()
+        # Chemin sur sa propre ligne : partagé avec les boutons, un chemin long
+        # s'étalait sur 4 lignes et « Éditer les chansons » était tronqué à 500 px.
         self.dir_label = QLabel(self._last_dir or _t("no_dir"))
         self.dir_label.setProperty("role", "muted")
         self.dir_label.setTextFormat(Qt.TextFormat.PlainText)
         self.dir_label.setWordWrap(True)
-        dir_row.addWidget(self.dir_label, 1)
+        lay_m.addWidget(self.dir_label)
+
+        dir_row = QHBoxLayout()
         self._btn_dir = QPushButton(_t("browse"))
         self._btn_dir.clicked.connect(self._choose_dir)
-        dir_row.addWidget(self._btn_dir)
+        dir_row.addWidget(self._btn_dir, 1)
         self._btn_reload = QPushButton(_t("reload"))
         self._btn_reload.clicked.connect(self._reload)
-        dir_row.addWidget(self._btn_reload)
+        dir_row.addWidget(self._btn_reload, 1)
         self._btn_edit = QPushButton(_t("edit_songs"))
         self._btn_edit.clicked.connect(self._open_editor)
-        dir_row.addWidget(self._btn_edit)
+        dir_row.addWidget(self._btn_edit, 1)
         lay_m.addLayout(dir_row)
 
         self._lbl_songs = QLabel(_t("songs_label"))
