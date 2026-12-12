@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>PromptingLive — Live prompter for musicians, speakers and presenters</title>
-<meta name="description" content="macOS & Windows app to display lyrics, chords or speech text in real time on stage. Smooth scrolling, Bluetooth pedal, iPad sync."/>
+<meta name="description" content="Free, open-source macOS &amp; Windows app to display lyrics, chords or speech text in real time on stage. Smooth scrolling, Bluetooth pedal, iPad sync."/>
 <link rel="canonical" href="https://promptinglive.com/"/>
 <link rel="alternate" hreflang="en" href="https://promptinglive.com/"/>
 <link rel="alternate" hreflang="fr" href="https://promptinglive.com/index.fr.html"/>
@@ -14,7 +14,7 @@
 <meta property="og:locale" content="en_US"/>
 <meta property="og:url" content="https://promptinglive.com/"/>
 <meta property="og:title" content="PromptingLive — Live prompter for musicians, speakers and presenters"/>
-<meta property="og:description" content="macOS & Windows app to display lyrics, chords or speech text in real time on stage. Smooth scrolling, Bluetooth pedal, iPad sync."/>
+<meta property="og:description" content="Free, open-source macOS &amp; Windows app to display lyrics, chords or speech text in real time on stage. Smooth scrolling, Bluetooth pedal, iPad sync."/>
 <meta property="og:image" content="https://promptinglive.com/og-image.png"/>
 <meta property="og:image:width" content="1280"/>
 <meta property="og:image:height" content="640"/>
@@ -414,6 +414,30 @@
   .delay-3 { animation-delay: 0.3s; }
   .delay-4 { animation-delay: 0.45s; }
 </style>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "PromptingLive",
+ "url": "https://promptinglive.com/",
+ "inLanguage": "en",
+ "description": "Free, open-source macOS & Windows app to display lyrics, chords or speech text in real time on stage. Smooth scrolling, Bluetooth pedal, iPad sync.",
+ "applicationCategory": "MultimediaApplication",
+ "operatingSystem": "macOS, Windows",
+ "isAccessibleForFree": true,
+ "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "EUR"
+ },
+ "downloadUrl": "https://github.com/jfpucheu/promptinglive/releases/latest",
+ "image": "https://promptinglive.com/og-image.png",
+ "sameAs": [
+  "https://github.com/jfpucheu/promptinglive"
+ ]
+}
+</script>
 </head>
 <body>
 
@@ -455,9 +479,10 @@
 
   <img src="promptinglive.svg" alt="PromptingLive" class="hero-logo fade-up"/>
   <h1 class="hero-title fade-up delay-1"><span class="gradient-text">promptinglive</span></h1>
-  <p class="hero-sub fade-up delay-2">Full-screen prompter for musicians, speakers and presenters — lyrics, chords or speech text on a big screen, in real time.</p>
+  <p class="hero-sub fade-up delay-2">Free, open-source full-screen prompter for musicians, speakers and presenters — lyrics, chords or speech text on a big screen, in real time.</p>
 
   <div class="hero-badges fade-up delay-3">
+    <span class="badge"><span class="badge-dot"></span>Free &amp; open source</span>
     <span class="badge"><span class="badge-dot"></span>macOS</span>
     <span class="badge"><span class="badge-dot"></span>Windows</span>
     <span class="badge"><span class="badge-dot"></span>Live music</span>
@@ -471,7 +496,7 @@
       ↓ Download
     </a>
     <a href="https://github.com/jfpucheu/promptinglive" class="btn btn-outline">
-      GitHub ↗
+      Source code on GitHub ↗
     </a>
   </div>
 </section>
@@ -528,12 +553,17 @@
       <div class="feature-card">
         <div class="feature-icon">🎸</div>
         <h3>Aligned chords</h3>
-        <p>Chords appear above lyrics with pixel-perfect alignment, guaranteed by the bundled PT Mono monospace font.</p>
+        <p>Each chord sits exactly above its syllable, even when chords and lyrics use different sizes. Five monospace fonts to choose from, PT Mono included.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🎼</div>
+        <h3>Transpose &amp; hide chords</h3>
+        <p>Transpose a whole song with <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">Transposition:</code> (±24 semitones). Press <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">A</code> to hide the chords when only the singers read the screen.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">📺</div>
         <h3>Multi-screen</h3>
-        <p>Prompter mode automatically goes full-screen on the external display — projector, stage TV, or any secondary output.</p>
+        <p>Full screen on one or several displays at once — projector, stage TV, monitor. External screens are selected automatically; right-click identifies each one. The computer never goes to sleep mid-show.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">🦶</div>
@@ -542,28 +572,38 @@
       </div>
       <div class="feature-card">
         <div class="feature-icon">📱</div>
-        <h3>iPad sync</h3>
-        <p>Built-in server accessible on the local Wi-Fi network. Open <code style="font-size:0.82em;background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-family:'Courier New',monospace">http://promptinglive.local:8765</code> in Safari — lyrics, scroll and auto-scroll synced in real time.</p>
-      </div>
-      <div class="feature-card">
-        <div class="feature-icon">✏️</div>
-        <h3>Built-in editor</h3>
-        <p>WYSIWYG editor with live preview. Edit from any external editor — the prompter reloads automatically on save.</p>
+        <h3>iPad sync &amp; remote</h3>
+        <p>Open <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">http://promptinglive.local:8765</code> in any browser on the local Wi-Fi. <strong>Follower</strong> mode shows the lyrics in sync; <strong>Remote</strong> mode turns the tablet into a remote control. The tablet stays awake.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">⚡</div>
         <h3>Smooth scrolling</h3>
-        <p>Fluid animation with 5 speed levels for both pedal and keyboard. ↑↓ to scroll, ←→ for previous/next song.</p>
+        <p>Fluid animation with 10 speed levels for pedal and keyboard. ↑↓ scroll, ←→ previous/next song, <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">S</code> auto-scroll, <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">Ctrl ±</code> zoom.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">⏯️</div>
+        <h3>Auto-scroll</h3>
+        <p>Hands-free scrolling at the speed set for each song with <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">Vitesse:</code>. Start and pause with the pedal or the <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">S</code> key; in pedal mode, a press at the end of the song brings up the next one.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">📂</div>
         <h3>Auto setlist</h3>
-        <p>Load a folder of numbered <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">.prompt</code> files — the running order is set automatically.</p>
+        <p>Load a folder of numbered <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;font-family:var(--mono)">.prompt</code> files — the running order is set automatically. Double-click a song to start the show from there.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">✏️</div>
+        <h3>Built-in editor</h3>
+        <p>WYSIWYG editor with live preview. You can also edit from any external editor — the prompter reloads on save and stays on the current song.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">🕐</div>
         <h3>Stage clock</h3>
-        <p>Clock displayed in the control window to keep an eye on show timing without leaving the interface.</p>
+        <p>Optional clock on the prompter screen, with adjustable size, to keep an eye on show timing.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔓</div>
+        <h3>Free &amp; open source</h3>
+        <p>GPL-3.0 license: free to use, study, modify and share. The code is on <a href="https://github.com/jfpucheu/promptinglive">GitHub</a> — issues and contributions welcome.</p>
       </div>
     </div>
   </div>
@@ -586,7 +626,7 @@
       <div class="screenshot-img" style="max-width: 320px;">
         <img src="screen-control.png" alt="PromptingLive control window"/>
       </div>
-      <p class="screenshot-caption">// control window — navigation, speed, pedal, clock</p>
+      <p class="screenshot-caption">// control window — songs, screens, iPad address</p>
     </div>
     <div id="tab-prompter" class="screenshot-panel">
       <div class="screenshot-img">
@@ -640,7 +680,7 @@ I once was lost, but now am found</div>
           <div class="ff-icon">⚙️</div>
           <div>
             <div class="ff-label">Configuration header</div>
-            <div class="ff-desc">Title, font sizes, colors, scroll speed — everything is per-song.</div>
+            <div class="ff-desc">Title, notes, font sizes, colors, transposition, scroll speed — everything is per-song.</div>
           </div>
         </li>
         <li>
@@ -675,7 +715,7 @@ I once was lost, but now am found</div>
           <div class="ff-icon">🎨</div>
           <div>
             <div class="ff-label">10 named colors + hex</div>
-            <div class="ff-desc">rouge, bleu, vert, orange, jaune, violet, cyan, rose, blanc, gris — or any <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 4px;border-radius:3px;font-family:var(--mono)">#RRGGBB</code> code.</div>
+            <div class="ff-desc">rouge, bleu, vert, orange, jaune, violet, cyan, rose, blanc, gris (or red, blue, green, yellow…) — or any <code style="font-size:0.8em;background:rgba(255,255,255,0.07);padding:1px 4px;border-radius:3px;font-family:var(--mono)">#RRGGBB</code> code.</div>
           </div>
         </li>
       </ul>
@@ -688,7 +728,7 @@ I once was lost, but now am found</div>
   <div class="container">
     <p class="section-label">Download</p>
     <h2 class="section-title">Ready for the stage</h2>
-    <p class="section-desc">Pre-built binaries for macOS and Windows, available on the GitHub Releases page.</p>
+    <p class="section-desc">Free pre-built binaries for macOS and Windows, available on the GitHub Releases page.</p>
 
     <div class="download-grid">
       <div class="download-card">
@@ -730,6 +770,7 @@ I once was lost, but now am found</div>
     <div class="install-note" style="margin-top:1rem; border-left-color: var(--acc2);">
       <strong>Run from source</strong>
       <p>
+        Python 3.10 or later:<br/>
         <code>git clone https://github.com/jfpucheu/promptinglive.git</code><br/>
         <code>cd promptinglive &amp;&amp; python3 -m venv .venv &amp;&amp; source .venv/bin/activate</code><br/>
         <code>pip install -r requirements.txt &amp;&amp; ./run.sh</code>
@@ -749,10 +790,10 @@ I once was lost, but now am found</div>
     &nbsp;·&nbsp;
     <a href="https://github.com/jfpucheu/promptinglive/releases">Releases</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/jfpucheu/promptinglive/blob/main/LICENSE">MIT + Commons Clause License</a>
+    <a href="https://github.com/jfpucheu/promptinglive/blob/main/LICENSE">GPL-3.0 License</a>
   </p>
   <p style="margin-top:0.5rem; font-size:0.78rem; opacity:0.5;">
-    Free to use and modify — reselling the software is not permitted.
+    Free and open source software — use it, study it, modify it, share it.
   </p>
   <p style="margin-top:1.2rem;">
     <a href="https://www.paypal.com/donate/?business=KZSZMWGEN8Z6W&no_recurring=0&currency_code=EUR" target="_blank" rel="noopener" class="btn-donate" style="font-size:0.85rem; padding:8px 20px;">♥ Support the project</a>

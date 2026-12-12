@@ -9,10 +9,17 @@ Diffuse également en temps réel sur iPad/navigateur via un serveur SSE local.
 cd /Users/jeff/Developpement/promptinglive
 ./run.sh                       # ou .venv/bin/python main.py
 QT_QPA_PLATFORM=offscreen .venv/bin/python test_suite.py   # tests (Qt hors écran)
+.venv/bin/python tools/screenshots.py                       # régénère les captures du site (docs/screen-*.png, EN + FR)
 ```
 
 Python ≥ 3.10 (venv en 3.12, comme la CI). Le code reste compatible 3.9 à l'exécution
 (annotations `X | None` entre guillemets), mais les versions corrigées de zeroconf exigent 3.10.
+
+Licence : GPL-3.0 (comme PyQt6, embarqué dans les binaires). Ne pas réintroduire de clause
+« pas de revente » : elle n'est pas open source et contredit la GPL de PyQt6.
+
+Site (`docs/`, GitHub Pages sur https://promptinglive.com) : toute fonction ajoutée ou modifiée
+doit être répercutée dans `docs/index.html` ET `docs/index.fr.html`, le README et FORMAT.md.
 
 ## Architecture
 
