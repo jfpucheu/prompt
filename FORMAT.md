@@ -12,7 +12,8 @@
 | `CouleurSection:` | `CouleurSection: jaune` | `#AAAAAA` |
 | `CouleurAccords:` | `CouleurAccords: gris` | `#888888` |
 | `AfficherAccords:` | `AfficherAccords: non` | `oui` |
-| `Vitesse:` | `Vitesse: 4` | _(vitesse globale)_ |
+| `Transposition:` | `Transposition: -2` (demi-tons, de −24 à +24) | `0` |
+| `Vitesse:` | `Vitesse: 4` (de 1 à 10) | _(vitesse globale)_ |
 | `@Prenom: couleur` | `@Vanessa: Rouge` | _(définit une couleur)_ |
 
 ## Dans le contenu
@@ -25,7 +26,7 @@
 
 ## Couleurs disponibles
 
-`rouge` `bleu` `vert` `orange` `jaune` `violet` `cyan` `rose` `blanc` `gris`
+`rouge` `bleu` `vert` `orange` `jaune` `violet` `cyan` `rose` `blanc` `gris` — ou en anglais : `red` `blue` `green` `yellow` `purple` `pink` `white` `gray`
 
 Ou un code hex : `CouleurAccords: #FF8800`
 
