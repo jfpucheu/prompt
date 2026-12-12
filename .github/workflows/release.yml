@@ -31,9 +31,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: self-hosted
+          - os: macos-15-intel
             arch: intel
-            python: python3.12
+            python: python3
             platform: macos
           - os: macos-15
             arch: silicon
@@ -52,8 +52,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python (GitHub-hosted only)
-        if: matrix.arch == 'silicon' || matrix.platform == 'windows'
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -69,6 +68,8 @@ jobs:
 
       - name: Build app (macOS)
         if: matrix.platform == 'macos'
+        env:
+          PROMPTINGLIVE_VERSION: ${{ github.ref_name }}
         run: .venv/bin/pyinstaller promptinglive.spec --clean --noconfirm
 
       - name: Check signing configuration
